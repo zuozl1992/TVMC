@@ -1,200 +1,184 @@
 #include "scan_service.h"
 #include "multimedia/scanner_stream_probe.h"
+#include "multimedia/ffmpeg_utils.h"
 #include "url_builder.h"
 
-#include <QDebug>
-#include <QCoreApplication>
+#include <QTimer>
 
 namespace Iptv::Logic {
 
 ScanService::ScanService(QObject *parent)
     : QObject(parent)
 {
+    qRegisterMetaType<Multimedia::StreamInfo>();
+}
+
+ScanService::~ScanService()
+{
+    //先取消全部探测，再等待退出；线程结束前不释放其拥有的数据。
+    for (auto *probe : m_probes) {
+        disconnect(probe, nullptr, this, nullptr);
+        probe->cancel();
+    }
+    for (auto *probe : m_probes) {
+        probe->wait();
+        delete probe;
+    }
 }
 
 void ScanService::setUrlList(const QStringList &urls)
 {
-    m_urlList = urls;
+    if (!m_running) m_urlList = urls;
 }
 
 void ScanService::setThreadMax(int max)
 {
-    m_threadMax = max;
+    if (!m_running) m_threadMax = qBound(1, max, 128);
 }
 
 void ScanService::setTimeout(int ms)
 {
-    m_timeout = ms;
+    if (!m_running) m_timeout = qBound(1, ms, 10000);
 }
 
 void ScanService::setAutoStep(bool enabled)
 {
-    m_autoStep = enabled;
+    if (!m_running) m_autoStep = enabled;
 }
 
 void ScanService::setSlowScan(bool enabled)
 {
-    m_slowScan = enabled;
+    if (!m_running) m_slowScan = enabled;
 }
 
 void ScanService::start()
 {
-    if (isRunning())
+    if (m_running || m_urlList.isEmpty())
         return;
 
-    //重置计数器和状态
+    m_pendingUrls.clear();
+    m_pendingUrls.append(m_urlList);
     m_pos = 0;
     m_okCount = 0;
     m_errorCount = 0;
-    m_activeCount = 0;
-    m_exitFlag = 0;
-    m_ipCheck.clear();
-    m_semaphore.release(m_threadMax);
-
-    //在独立线程中处理URL列表，避免阻塞UI
-    QThread::create([this]() {
-        for (int i = 0; i < m_urlList.length(); i++) {
-            if ((int)m_exitFlag)
-                break;
-
-            //获取信号量（控制并发数）
-            m_semaphore.acquire();
-
-            if ((int)m_exitFlag) {
-                m_semaphore.release();
-                break;
-            }
-
-            QString url = m_urlList.at(i);
-            emit currentUrlChanged(url);
-
-            //自动跳过模式：检查该IP是否已有成功记录
-            if (m_autoStep) {
-                QString ip = getIpFromUrl(url);
-                bool step = m_ipCheck.value(ip, false);
-                if (step) {
-                    m_pos++;
-                    m_errorCount++;
-                    emit scanProgress((int)m_pos, m_urlList.length(),
-                                     (int)m_okCount, (int)m_errorCount);
-                    m_semaphore.release();
-                    continue;
-                }
-            }
-
-            //创建并启动探测器
-            Multimedia::ScannerStreamProbe *probe = new Multimedia::ScannerStreamProbe();
-            probe->setUrl(url);
-            probe->setTimeout(m_timeout);
-            probe->setSlowScan(m_slowScan);
-
-            connect(probe, &Multimedia::ScannerStreamProbe::probeSucceeded,
-                    this, &ScanService::onProbeSucceeded);
-            connect(probe, &Multimedia::ScannerStreamProbe::probeFailed,
-                    this, &ScanService::onProbeFailed);
-
-            m_mutex.lock();
-            m_probes.append(probe);
-            m_mutex.unlock();
-
-            m_activeCount++;
-            probe->start();
-        }
-
-        //等待所有活跃探测器完成（检查退出标志）
-        while ((int)m_activeCount > 0 && !(int)m_exitFlag) {
-            QThread::msleep(10);
-        }
-
-        //如果是因为退出标志而结束，清理剩余探测器
-        if ((int)m_exitFlag) {
-            m_mutex.lock();
-            for (auto *probe : m_probes) {
-                probe->quit();
-                probe->wait(500);
-            }
-            m_mutex.unlock();
-        }
-
-        emit scanFinished();
-    })->start();
+    m_stopping = false;
+    m_running = true;
+    m_successfulIps.clear();
+    m_busyProxyEndpoints.clear();
+    QTimer::singleShot(0, this, &ScanService::scheduleNext);
 }
 
 void ScanService::stop()
 {
-    //设置退出标志
-    m_exitFlag = 1;
+    if (!m_running || m_stopping)
+        return;
 
-    //等待所有探测器退出
-    m_mutex.lock();
-    for (auto *probe : m_probes) {
-        probe->quit();
-        probe->wait(1000);
-    }
-    m_mutex.unlock();
+    m_stopping = true;
+    for (auto *probe : m_probes)
+        probe->cancel();
+
+    if (m_probes.isEmpty())
+        finishScan();
 }
 
 bool ScanService::isRunning() const
 {
-    return (int)m_activeCount > 0;
+    return m_running;
 }
 
-void ScanService::onProbeSucceeded(const Multimedia::StreamInfo &info)
+Multimedia::ScannerStreamProbe *ScanService::createProbe(const QString &url)
 {
-    Multimedia::ScannerStreamProbe *probe = qobject_cast<Multimedia::ScannerStreamProbe *>(sender());
-    if (!probe)
+    auto *probe = new Multimedia::ScannerStreamProbe(this);
+    probe->setUrl(url);
+    return probe;
+}
+
+void ScanService::scheduleNext()
+{
+    if (!m_running || m_stopping)
         return;
 
-    //记录成功IP（用于自动跳过）
-    QString ip = getIpFromUrl(info.url);
-    m_ipCheck.insert(ip, true);
+    //限制单次调度的工作量，大批量跳过IP时仍允许处理停止及界面事件。
+    int budget = qMin(128, static_cast<int>(m_pendingUrls.size()));
+    while (m_running && !m_stopping && !m_pendingUrls.isEmpty()
+           && m_probes.size() < m_threadMax && budget-- > 0) {
+        const QString url = m_pendingUrls.dequeue();
+        if (m_autoStep && m_successfulIps.contains(UrlBuilder::getIpFromUrl(url))) {
+            ++m_pos;
+            //沿用原界面统计方式，将跳过项计入未成功项。
+            ++m_errorCount;
+            emit scanProgress(m_pos, m_urlList.size(), m_okCount, m_errorCount);
+            continue;
+        }
 
-    m_pos++;
-    m_okCount++;
+        //同一HTTP组播代理最多保留一个探测连接，避免启动多个4K组播导致503。
+        //其他代理和直连组播仍可使用全局并发名额。
+        const QString endpoint = Multimedia::FfmpegUtils::httpMulticastEndpoint(url);
+        if (!endpoint.isEmpty() && m_busyProxyEndpoints.contains(endpoint)) {
+            m_pendingUrls.enqueue(url);
+            continue;
+        }
 
-    emit scanResult(info);
-    emit scanProgress((int)m_pos, m_urlList.length(),
-                     (int)m_okCount, (int)m_errorCount);
+        auto *probe = createProbe(url);
+        probe->setTimeout(m_timeout);
+        probe->setSlowScan(m_slowScan);
+        m_probes.insert(probe);
+        if (!endpoint.isEmpty())
+            m_busyProxyEndpoints.insert(endpoint);
 
-    //清理探测器资源
-    m_mutex.lock();
-    m_probes.removeOne(probe);
-    m_mutex.unlock();
+        connect(probe, &Multimedia::ScannerStreamProbe::probeSucceeded,
+                this, [this](const Multimedia::StreamInfo &info) {
+            if (m_stopping) return;
+            m_successfulIps.insert(UrlBuilder::getIpFromUrl(info.url));
+            ++m_pos;
+            ++m_okCount;
+            emit scanResult(info);
+            emit scanProgress(m_pos, m_urlList.size(), m_okCount, m_errorCount);
+        });
+        connect(probe, &Multimedia::ScannerStreamProbe::probeFailed,
+                this, [this](const QString &) {
+            if (m_stopping) return;
+            ++m_pos;
+            ++m_errorCount;
+            emit scanProgress(m_pos, m_urlList.size(), m_okCount, m_errorCount);
+        });
+        //结果信号先于finished排队；只有线程退出后才归还并发名额及释放对象。
+        connect(probe, &QThread::finished, this, [this, probe, endpoint]() {
+            m_probes.remove(probe);
+            if (!endpoint.isEmpty())
+                m_busyProxyEndpoints.remove(endpoint);
+            probe->deleteLater();
+            if (m_stopping) {
+                if (m_probes.isEmpty()) finishScan();
+            } else {
+                scheduleNext();
+            }
+        });
 
-    m_activeCount--;
-    m_semaphore.release();
+        emit currentUrlChanged(url);
+        //stop()可能由currentUrlChanged的同步接收方调用。
+        if (m_stopping) probe->cancel();
+        probe->start();
+    }
 
-    probe->deleteLater();
-}
-
-void ScanService::onProbeFailed(const QString &error)
-{
-    Q_UNUSED(error)
-
-    Multimedia::ScannerStreamProbe *probe = qobject_cast<Multimedia::ScannerStreamProbe *>(sender());
-    if (!probe)
+    if (!m_running || m_stopping)
         return;
-
-    m_pos++;
-    m_errorCount++;
-
-    emit scanProgress((int)m_pos, m_urlList.length(),
-                     (int)m_okCount, (int)m_errorCount);
-
-    //清理探测器资源
-    m_mutex.lock();
-    m_probes.removeOne(probe);
-    m_mutex.unlock();
-
-    m_activeCount--;
-    m_semaphore.release();
-
-    probe->deleteLater();
+    if (m_pendingUrls.isEmpty() && m_probes.isEmpty()) {
+        finishScan();
+    } else if (!m_pendingUrls.isEmpty() && m_probes.isEmpty()) {
+        //有运行中的代理时等待其finished触发调度，避免反复轮询被阻塞的队列。
+        QTimer::singleShot(0, this, &ScanService::scheduleNext);
+    }
 }
 
-QString ScanService::getIpFromUrl(const QString &url)
+void ScanService::finishScan()
 {
-    return UrlBuilder::getIpFromUrl(url);
+    if (!m_running) return;
+    m_running = false;
+    if (m_stopping)
+        emit scanStopped();
+    else
+        emit scanFinished();
 }
 
 } // namespace Iptv::Logic

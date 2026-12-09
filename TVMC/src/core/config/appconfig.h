@@ -26,7 +26,7 @@ class AppConfig : public QObject
     Q_PROPERTY(bool mergeChannels READ mergeChannels WRITE setMergeChannels NOTIFY configChanged)
     Q_PROPERTY(bool addLogoEnabled READ addLogoEnabled WRITE setAddLogoEnabled NOTIFY configChanged)
     Q_PROPERTY(bool addHdSuffix READ addHdSuffix WRITE setAddHdSuffix NOTIFY configChanged)
-    Q_PROPERTY(QString maxExportResolution READ maxExportResolution WRITE setMaxExportResolution NOTIFY configChanged)
+    Q_PROPERTY(QStringList exportQualities READ exportQualities WRITE setExportQualities NOTIFY configChanged)
     Q_PROPERTY(QString fccUrl READ fccUrl WRITE setFccUrl NOTIFY configChanged)
     Q_PROPERTY(bool fccEnabled READ fccEnabled WRITE setFccEnabled NOTIFY configChanged)
 
@@ -59,6 +59,9 @@ public:
     QString fileUrl() const;
     void setFileUrl(const QString &url);
 
+    QString epgUrl() const;
+    bool setEpgUrl(const QString &url);
+
     // ==================== Manager: 组播/扫描设置 ====================
     QString groupAddress() const;
     void setGroupAddress(const QString &addr);
@@ -85,8 +88,8 @@ public:
     bool addHdSuffix() const;
     void setAddHdSuffix(bool enabled);
 
-    QString maxExportResolution() const;
-    void setMaxExportResolution(const QString &resolution);
+    QStringList exportQualities() const;
+    void setExportQualities(const QStringList &qualities);
 
     // ==================== Manager: FCC设置 ====================
     QString fccUrl() const;

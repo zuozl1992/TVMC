@@ -9,7 +9,9 @@ extern "C" {
 #include <libswscale/swscale.h>
 }
 
-#include <QDebug>
+#include <QElapsedTimer>
+#include <QList>
+#include <cerrno>
 
 namespace Iptv::Multimedia {
 
@@ -25,20 +27,28 @@ VideoDecoder::~VideoDecoder()
 bool VideoDecoder::open(const QString &url)
 {
     close();
+    m_lastError = 0;
+    m_lastErrorStage.clear();
+    m_openTimeMs = 0;
+    m_streamInfoTimeMs = 0;
+    QElapsedTimer timer;
+    timer.start();
     
     //打开流媒体输入
     int ret = avformat_open_input(&m_formatCtx, url.toStdString().c_str(), nullptr, nullptr);
+    m_openTimeMs = timer.elapsed();
     if (ret != 0) {
-        qWarning() << "Failed to open stream:" << url;
-        return false;
+        close();
+        return fail(ret, QStringLiteral("open"));
     }
     
     //获取流信息
+    timer.restart();
     ret = avformat_find_stream_info(m_formatCtx, nullptr);
+    m_streamInfoTimeMs = timer.elapsed();
     if (ret < 0) {
-        qWarning() << "Failed to find stream info";
         close();
-        return false;
+        return fail(ret, QStringLiteral("stream_info"));
     }
     
     return true;
@@ -46,54 +56,50 @@ bool VideoDecoder::open(const QString &url)
 
 bool VideoDecoder::findVideoStream()
 {
-    if (!m_formatCtx) return false;
+    if (!m_formatCtx) return fail(AVERROR(EINVAL), QStringLiteral("video_stream"));
     
     //查找最佳视频流
     m_videoStreamIndex = av_find_best_stream(m_formatCtx, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     if (m_videoStreamIndex < 0) {
-        qWarning() << "No video stream found";
-        return false;
+        return fail(m_videoStreamIndex, QStringLiteral("video_stream"));
     }
     
     //获取帧率
     m_streamInfo.fps = static_cast<int>(FfmpegUtils::r2d(
         m_formatCtx->streams[m_videoStreamIndex]->avg_frame_rate));
+    m_streamInfo.hlg = FfmpegUtils::hlgStatus(
+        m_formatCtx->streams[m_videoStreamIndex]->codecpar->color_trc);
     
     //查找解码器
     const AVCodec *codec = avcodec_find_decoder(
         m_formatCtx->streams[m_videoStreamIndex]->codecpar->codec_id);
     if (!codec) {
-        qWarning() << "No decoder found";
-        return false;
+        return fail(AVERROR_DECODER_NOT_FOUND, QStringLiteral("decoder"));
     }
     
     //分配编解码器上下文
     m_codecCtx = avcodec_alloc_context3(codec);
     if (!m_codecCtx) {
-        qWarning() << "Failed to allocate codec context";
-        return false;
+        return fail(AVERROR(ENOMEM), QStringLiteral("decoder"));
     }
     
     //复制编解码参数
     int ret = avcodec_parameters_to_context(m_codecCtx,
         m_formatCtx->streams[m_videoStreamIndex]->codecpar);
     if (ret < 0) {
-        qWarning() << "Failed to copy codec parameters";
-        return false;
+        return fail(ret, QStringLiteral("decoder"));
     }
     
     //打开编解码器
     ret = avcodec_open2(m_codecCtx, codec, nullptr);
     if (ret != 0) {
-        qWarning() << "Failed to open codec";
-        return false;
+        return fail(ret, QStringLiteral("decoder"));
     }
     
     //分配帧缓冲区
     m_frame = av_frame_alloc();
     if (!m_frame) {
-        qWarning() << "Failed to allocate frame";
-        return false;
+        return fail(AVERROR(ENOMEM), QStringLiteral("decoder"));
     }
     
     m_streamInfo.width = m_codecCtx->width;
@@ -105,7 +111,9 @@ bool VideoDecoder::findVideoStream()
 
 bool VideoDecoder::decodeKeyFrame()
 {
-    if (!m_formatCtx || !m_codecCtx || !m_frame) return false;
+    if (!m_formatCtx || !m_codecCtx || !m_frame)
+        return fail(AVERROR(EINVAL), QStringLiteral("decode"));
+    int lastDecodeError = AVERROR_INVALIDDATA;
     
     //读取数据包并解码关键帧
     for (int attempt = 0; attempt < 10; ++attempt) {
@@ -117,10 +125,14 @@ bool VideoDecoder::decodeKeyFrame()
         //读取数据包
         while (count-- > 0) {
             AVPacket *pkt = av_packet_alloc();
-            if (!pkt) break;
+            if (!pkt) {
+                lastDecodeError = AVERROR(ENOMEM);
+                break;
+            }
             
             int ret = av_read_frame(m_formatCtx, pkt);
             if (ret != 0) {
+                lastDecodeError = ret;
                 av_packet_free(&pkt);
                 break;
             }
@@ -168,12 +180,20 @@ bool VideoDecoder::decodeKeyFrame()
             int ret = avcodec_send_packet(m_codecCtx, pkt);
             av_packet_free(&pkt);
             
-            if (ret != 0) break;
+            if (ret != 0) {
+                lastDecodeError = ret;
+                break;
+            }
             
             while (true) {
                 decodedFrame = av_frame_alloc();
+                if (!decodedFrame) {
+                    lastDecodeError = AVERROR(ENOMEM);
+                    break;
+                }
                 ret = avcodec_receive_frame(m_codecCtx, decodedFrame);
                 if (ret != 0) {
+                    if (ret != AVERROR(EAGAIN)) lastDecodeError = ret;
                     av_frame_free(&decodedFrame);
                     decodedFrame = nullptr;
                     break;
@@ -210,7 +230,7 @@ bool VideoDecoder::decodeKeyFrame()
             
             if (!swsCtx) {
                 av_frame_free(&decodedFrame);
-                return false;
+                return fail(AVERROR(EINVAL), QStringLiteral("convert_frame"));
             }
             
             //分配输出缓冲区
@@ -233,9 +253,17 @@ bool VideoDecoder::decodeKeyFrame()
             if (h > 0) {
                 return true;
             }
+            lastDecodeError = h < 0 ? h : AVERROR_INVALIDDATA;
         }
     }
     
+    return fail(lastDecodeError, QStringLiteral("decode"));
+}
+
+bool VideoDecoder::fail(int code, const QString &stage)
+{
+    m_lastError = code;
+    m_lastErrorStage = stage;
     return false;
 }
 

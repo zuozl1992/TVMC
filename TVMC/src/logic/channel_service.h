@@ -41,7 +41,7 @@ public:
     /** @brief 获取或创建频道（幂等操作）
      *  @param name 频道名称
      *  @return 频道ID */
-    int getOrCreateChannel(const QString &name);
+    int getOrCreateChannel(const QString &name, const QString &group = {});
 
     /** @brief 添加信号源
      *  @param tvId   关联的频道ID

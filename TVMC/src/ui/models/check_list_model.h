@@ -19,7 +19,7 @@ public:
     enum Roles {
         BracketRole = Qt::UserRole, ///< 序号括号，如"[  1]"
         NameRole,                  ///< 频道名称
-        TypeRole,                  ///< 源类型（TS/SD/HD/4K/8K）
+        TypeRole,                  ///< 源类型，已确认的HLG源带(HLG)后缀
         IpPortRole,                ///< IP:端口
         FullTextRole               ///< 完整显示文本
     };
@@ -31,8 +31,10 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     /** @brief 设置检测列表数据
-     *  @param list JSON数组，每个元素包含 name, type, ip, port 字段 */
+     *  @param list JSON数组，每个元素包含 name, type, hlg, ip, port 字段 */
     void setList(const QJsonArray &list);
+
+    void updateSource(int row, const QJsonObject &source);
 
     /** @brief 获取原始数据 */
     QJsonArray list() const;

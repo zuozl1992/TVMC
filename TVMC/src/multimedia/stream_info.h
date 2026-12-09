@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QMetaType>
 
 namespace Iptv::Multimedia {
 
@@ -13,7 +14,8 @@ struct StreamInfo {
     int width = 0;              ///< 视频宽度
     int height = 0;             ///< 视频高度
     int fps = 0;                ///< 帧率
-    int sourceType = 0;         ///< 源类型（0=未知, 1=TS, 2=SD, 3=HD, 4=4K, 5=8K）
+    int hlg = -1;               ///< HLG状态（-1=未知, 0=否, 1=是）
+    int sourceType = 0;         ///< 源类型（0=TS/待检测, 1=SD, 2=HD, 3=4K, 4=8K）
 
     // ==================== Manager专用 ====================
     uchar *frameData = nullptr; ///< BGRA像素数据（调用方负责释放）
@@ -25,3 +27,5 @@ struct StreamInfo {
 };
 
 } // namespace Iptv::Multimedia
+
+Q_DECLARE_METATYPE(Iptv::Multimedia::StreamInfo)

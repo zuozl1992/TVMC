@@ -2,6 +2,7 @@
 #include <QSqlQuery>
 #include <QSqlError>
 #include <QDebug>
+#include <QHash>
 
 namespace Iptv::Database {
 
@@ -69,6 +70,28 @@ bool ChannelRepository::updateChannel(int id, const TvChannel &channel)
     }
     
     return true;
+}
+
+bool ChannelRepository::updateField(int id, const QString &field, const QString &value)
+{
+    static const QHash<QString, QString> columns = {
+        {"channelId", "channel_id"}, {"name", "name"}, {"group", "group"},
+        {"city", "city"}, {"describe", "describe"}, {"notes", "notes"},
+        {"logoName", "logo_name"}
+    };
+    const auto column = columns.constFind(field);
+    if (id < 0 || column == columns.cend())
+        return false;
+
+    QSqlQuery query(*m_db);
+    query.prepare(QString("UPDATE tv_info SET \"%1\" = :value WHERE id = :id").arg(column.value()));
+    query.bindValue(":value", value);
+    query.bindValue(":id", id);
+    if (!query.exec()) {
+        qWarning() << "Failed to update channel field:" << query.lastError().text();
+        return false;
+    }
+    return query.numRowsAffected() > 0;
 }
 
 bool ChannelRepository::deleteChannel(int id)

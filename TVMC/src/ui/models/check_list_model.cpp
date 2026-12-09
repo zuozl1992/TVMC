@@ -23,6 +23,8 @@ QVariant CheckListModel::data(const QModelIndex &index, int role) const
     QJsonObject obj = m_list.at(index.row()).toObject();
     QString name = obj.value("name").toString();
     QString type = Multimedia::FfmpegUtils::sourceTypeName(obj.value("type").toInt());
+    if (obj.value("hlg").toInt() == 1)
+        type += QStringLiteral("(HLG)");
     QString ip = obj.value("ip").toString();
     int port = obj.value("port").toInt();
 
@@ -63,6 +65,16 @@ void CheckListModel::setList(const QJsonArray &list)
     beginResetModel();
     m_list = list;
     endResetModel();
+}
+
+void CheckListModel::updateSource(int row, const QJsonObject &source)
+{
+    const QModelIndex changedIndex = index(row, 0);
+    if (!changedIndex.isValid())
+        return;
+
+    m_list[row] = source;
+    emit dataChanged(changedIndex, changedIndex);
 }
 
 QJsonArray CheckListModel::list() const

@@ -32,6 +32,8 @@ struct TvSource {
     int width = 0;              ///< 视频宽度
     int height = 0;             ///< 视频高度
     int fps = 0;                ///< 帧率
+    int hlg = -1;               ///< HLG状态（-1=未知, 0=否, 1=是）
+    bool hlgStatusProvided = false; ///< false时更新已有源应保留已存HLG状态（播放列表不提供色彩信息）
     QDateTime lastCheckDate;    ///< 最后检测时间
     int type = 0;               ///< 源类型（source_type.id）
     QString notes;              ///< 备注

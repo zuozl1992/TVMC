@@ -1,18 +1,79 @@
 #include "guide_manager.h"
 #include "network/httpclient.h"
 
-#include <QFile>
-#include <QDir>
-#include <QFileInfo>
-#include <QDateTime>
-#include <QNetworkReply>
-#include <QEventLoop>
-#include <QXmlStreamReader>
-#include <QRegularExpression>
-#include <QProcess>
+#include <QDate>
 #include <QDebug>
+#include <QDir>
+#include <QEventLoop>
+#include <QFile>
+#include <QFileInfo>
+#include <QNetworkReply>
+#include <QProcess>
+#include <QSaveFile>
+#include <QStringDecoder>
+#include <QTemporaryFile>
+#include <QTimer>
+#include <QXmlStreamReader>
+#include <optional>
 
 namespace Iptv::Logic {
+
+namespace {
+
+std::optional<QHash<QString, int>> readGuide(const QByteArray &data)
+{
+    QStringDecoder decoder(QStringDecoder::Utf8);
+    const QString utf8 = decoder(data);
+    QXmlStreamReader xml(decoder.hasError() ? QString::fromLocal8Bit(data) : utf8);
+    if (!xml.readNextStartElement() || xml.name() != u"tv")
+        return std::nullopt;
+
+    QHash<QString, int> channelIds;
+    while (xml.readNextStartElement()) {
+        if (xml.name() != u"channel") {
+            xml.skipCurrentElement();
+            continue;
+        }
+
+        const int id = xml.attributes().value(u"id").toInt();
+        QString displayName;
+        while (xml.readNextStartElement()) {
+            if (xml.name() == u"display-name")
+                displayName = xml.readElementText().trimmed();
+            else
+                xml.skipCurrentElement();
+        }
+        if (id > 0 && !displayName.isEmpty())
+            channelIds.insert(displayName, id);
+    }
+    while (!xml.atEnd())
+        xml.readNext();
+    if (xml.hasError())
+        return std::nullopt;
+    return channelIds;
+}
+
+QByteArray decompressGuide(const QByteArray &data)
+{
+    QTemporaryFile compressed;
+    if (!compressed.open() || compressed.write(data) != data.size() || !compressed.flush())
+        return {};
+    const QString compressedPath = compressed.fileName();
+    compressed.close();
+
+    QProcess gzip;
+    gzip.setStandardInputFile(compressedPath);
+    gzip.start(QStringLiteral("gzip"), {QStringLiteral("-dc")});
+    if (!gzip.waitForFinished(10000)) {
+        gzip.kill();
+        return {};
+    }
+    if (gzip.exitStatus() != QProcess::NormalExit || gzip.exitCode() != 0)
+        return {};
+    return gzip.readAllStandardOutput();
+}
+
+} // namespace
 
 GuideManager::GuideManager(Network::HttpClient *httpClient, QObject *parent)
     : QObject(parent)
@@ -20,21 +81,43 @@ GuideManager::GuideManager(Network::HttpClient *httpClient, QObject *parent)
 {
 }
 
-void GuideManager::init(const QString &configDir)
+void GuideManager::init(const QString &configDir, const QString &url)
 {
-    if (downloadGuide(configDir)) {
-        //优先使用解压后的xml文件
-        QString xmlPath = configDir + "/epg_guide.xml";
-        QString gzPath = configDir + "/epg_guide.xml.gz";
-        
-        if (QFile::exists(xmlPath)) {
-            parseGuide(xmlPath);
-        } else if (QFile::exists(gzPath)) {
-            parseGuide(gzPath);
-        } else {
-            qWarning() << "No guide file found in:" << configDir;
-        }
-    }
+    m_configDir = configDir;
+    m_channelIdMap.clear();
+    m_loaded = false;
+    const QUrl guideUrl(url.trimmed(), QUrl::StrictMode);
+    if (!isDownloadUrl(guideUrl))
+        return;
+
+    const QFileInfo cache(cachePath());
+    if (cache.lastModified().date() == QDate::currentDate() && loadCache())
+        return;
+
+    // 初始化完成前加载节目指南，供频道导入时查找频道ID。
+    QEventLoop loop;
+    QString error;
+    bool finished = false;
+    const auto completion = connect(this, &GuideManager::downloadFinished, &loop,
+                                    [&](const QString &downloadError) {
+        error = downloadError;
+        finished = true;
+        loop.quit();
+    });
+    downloadGuide(guideUrl);
+    if (!finished)
+        loop.exec(QEventLoop::ExcludeUserInputEvents);
+    disconnect(completion);
+
+    if (!error.isEmpty())
+        qWarning() << "EPG download failed:" << error;
+    loadCache();
+}
+
+bool GuideManager::isDownloadUrl(const QUrl &url)
+{
+    return url.isValid() && !url.host().isEmpty()
+        && (url.scheme() == QStringLiteral("http") || url.scheme() == QStringLiteral("https"));
 }
 
 int GuideManager::findChannelId(const QString &name) const
@@ -47,147 +130,71 @@ bool GuideManager::isLoaded() const
     return m_loaded;
 }
 
-bool GuideManager::downloadGuide(const QString &configDir)
+QString GuideManager::cachePath() const
 {
-    //检查是否已有今天的指南文件
-    QString gzPath = configDir + "/epg_guide.xml.gz";
-    QString xmlPath = configDir + "/epg_guide.xml";
+    return QDir(m_configDir).filePath(QStringLiteral("epg_guide.xml"));
+}
 
-    //检查.gz文件是否为今天
-    if (QFile::exists(gzPath)) {
-        QFileInfo info(gzPath);
-        if (info.lastModified().date() == QDate::currentDate()) {
-            qInfo() << "Guide file already exists for today:" << gzPath;
-            return true;
-        }
+bool GuideManager::clearCache() const
+{
+    const QString path = cachePath();
+    for (const QString &fileName : {path + QStringLiteral(".gz"), path}) {
+        const QFileInfo file(fileName);
+        if ((file.exists() || file.isSymLink()) && !QFile::remove(fileName))
+            return false;
     }
-
-    //检查.xml文件是否为今天
-    if (QFile::exists(xmlPath)) {
-        QFileInfo info(xmlPath);
-        if (info.lastModified().date() == QDate::currentDate()) {
-            qInfo() << "Guide file already exists for today:" << xmlPath;
-            return true;
-        }
-    }
-
-    //下载指南数据
-    qInfo() << "Downloading guide data from http://e.erw.cc/e.xml.gz...";
-    if (!m_httpClient) {
-        qWarning() << "HttpClient not available for guide download";
-        return false;
-    }
-
-    QNetworkReply *reply = m_httpClient->get(QUrl("http://e.erw.cc/e.xml.gz"));
-    if (!reply) {
-        qWarning() << "Failed to start guide download";
-        return false;
-    }
-
-    //同步等待下载完成
-    QEventLoop loop;
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    loop.exec();
-
-    if (reply->error() != QNetworkReply::NoError) {
-        qWarning() << "Guide download failed:" << reply->errorString();
-        reply->deleteLater();
-        return false;
-    }
-
-    //保存到文件
-    QDir().mkpath(configDir);
-    QFile file(gzPath);
-    if (!file.open(QIODevice::WriteOnly)) {
-        qWarning() << "Failed to save guide file:" << gzPath;
-        reply->deleteLater();
-        return false;
-    }
-
-    file.write(reply->readAll());
-    file.close();
-    reply->deleteLater();
-
-    qInfo() << "Guide downloaded to:" << gzPath;
-
-    //解压.gz文件
-    QProcess gzip;
-    gzip.start("gzip", {"-d", "-f", gzPath});
-    gzip.waitForFinished(10000);
-
-    if (!QFile::exists(xmlPath)) {
-        qWarning() << "Failed to decompress guide file";
-        return false;
-    }
-
-    qInfo() << "Guide decompressed to:" << xmlPath;
     return true;
 }
 
-void GuideManager::parseGuide(const QString &filePath)
+void GuideManager::downloadGuide(const QUrl &url)
 {
-    QFile file(filePath);
-    if (!file.open(QIODevice::ReadOnly)) {
-        qWarning() << "Failed to open guide file:" << filePath;
+    if (!m_httpClient || !isDownloadUrl(url)) {
+        emit downloadFinished(tr("无法启动 EPG 下载。"));
         return;
     }
 
-    qInfo() << "Parsing guide file:" << filePath;
-    m_channelIdMap.clear();
+    QNetworkReply *reply = m_httpClient->get(url);
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        const QString error = reply->error() == QNetworkReply::NoError
+            ? saveDownload(reply->readAll()) : reply->errorString();
+        reply->deleteLater();
+        emit downloadFinished(error);
+    });
+    QTimer::singleShot(15000, reply, [reply] {
+        if (!reply->isFinished())
+            reply->abort();
+    });
+}
 
-    //读取文件内容并处理编码
-    QByteArray fileData = file.readAll();
-    file.close();
-
-    //检测并处理编码（可能是UTF-8或GBK）
-    QString content;
-    if (fileData.startsWith("<?xml") || fileData.startsWith("\xef\xbb\xbf")) {
-        //UTF-8编码（可能有BOM）
-        content = QString::fromUtf8(fileData);
-    } else {
-        //尝试GBK编码
-        content = QString::fromLocal8Bit(fileData);
+QString GuideManager::saveDownload(QByteArray data) const
+{
+    if (data.startsWith("\x1f\x8b")) {
+        data = decompressGuide(data);
+        if (data.isEmpty())
+            return tr("无法解压 EPG 文件，请检查文件格式及 gzip 是否可用。");
     }
+    if (!readGuide(data))
+        return tr("下载的文件不是有效的 XMLTV 节目指南。");
 
-    //解析XML格式的EPG指南
-    QXmlStreamReader xml(content);
-    QString currentChannelId;
-    QString currentDisplayName;
+    QSaveFile cache(cachePath());
+    if (!cache.open(QIODevice::WriteOnly) || cache.write(data) != data.size() || !cache.commit())
+        return tr("无法写入 EPG 缓存。");
+    return {};
+}
 
-    while (!xml.atEnd()) {
-        xml.readNext();
+bool GuideManager::loadCache()
+{
+    QFile cache(cachePath());
+    if (!cache.open(QIODevice::ReadOnly))
+        return false;
+    const auto channelIds = readGuide(cache.readAll());
+    if (!channelIds)
+        return false;
 
-        if (xml.isStartElement()) {
-            if (xml.name() == "channel") {
-                //频道元素开始
-                currentChannelId = xml.attributes().value("id").toString();
-                currentDisplayName.clear();
-            } else if (xml.name() == "display-name") {
-                //频道显示名称
-                currentDisplayName = xml.readElementText().trimmed();
-            }
-        } else if (xml.isEndElement()) {
-            if (xml.name() == "channel") {
-                //频道元素结束，保存映射
-                if (!currentChannelId.isEmpty() && !currentDisplayName.isEmpty()) {
-                    //尝试从channelId中提取数字ID
-                    int id = currentChannelId.toInt();
-                    if (id > 0) {
-                        m_channelIdMap[currentDisplayName] = id;
-                    }
-                }
-                currentChannelId.clear();
-                currentDisplayName.clear();
-            }
-        }
-    }
-
-    if (xml.hasError()) {
-        qWarning() << "XML parsing error:" << xml.errorString();
-    }
-
+    m_channelIdMap = *channelIds;
     m_loaded = !m_channelIdMap.isEmpty();
     qInfo() << "Guide parsed:" << m_channelIdMap.size() << "channels loaded";
+    return true;
 }
 
 } // namespace Iptv::Logic

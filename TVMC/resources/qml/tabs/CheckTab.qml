@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Controls.Material
 import "../IptvComponents"
 
 Item {
@@ -281,55 +282,76 @@ Item {
                         onActivated: function(index) { backend.checkSourceType = index }
                     }
 
-                    //宽、高、帧率（每组一行，值与数据库不同时标红）
+                    Label { text: qsTr("HLG:"); font.pixelSize: 11 }
+                    ComboBox {
+                        id: cbCheckHlg
+                        width: parent.width
+                        model: [qsTr("Unknown"), qsTr("No"), qsTr("Yes")]
+                        currentIndex: backend.checkHlg + 1
+                        font.pixelSize: 11
+                        implicitHeight: 28
+                        Material.foreground: backend.checkHlg !== backend.dbHlg
+                                             ? "#D32F2F" : Material.primaryTextColor
+                        onActivated: function(index) { backend.checkHlg = index - 1 }
+                    }
+
+                    //宽、高、帧率同行显示，值与数据库不同时标红。
                     Row {
-                        spacing: 4
-                        Label { text: qsTr("宽:"); font.pixelSize: 11 }
-                        Label {
-                            id: lbCheckWidth
-                            text: backend.checkWidth > 0 ? backend.checkWidth : ""
-                            font.bold: true; font.pixelSize: 11
-                            color: backend.valuesChanged && backend.checkWidth !== backend.dbWidth ? "#D32F2F" : "#212121"
+                        spacing: 8
+                        Row {
+                            spacing: 2
+                            Label { text: qsTr("宽:"); font.pixelSize: 11 }
+                            Label {
+                                id: lbCheckWidth
+                                text: backend.checkWidth > 0 ? backend.checkWidth : ""
+                                font.bold: true; font.pixelSize: 11
+                                color: backend.valuesChanged && backend.checkWidth !== backend.dbWidth ? "#D32F2F" : "#212121"
+                            }
+                        }
+
+                        Row {
+                            spacing: 2
+                            Label { text: qsTr("高:"); font.pixelSize: 11 }
+                            Label {
+                                id: lbCheckHeight
+                                text: backend.checkHeight > 0 ? backend.checkHeight : ""
+                                font.bold: true; font.pixelSize: 11
+                                color: backend.valuesChanged && backend.checkHeight !== backend.dbHeight ? "#D32F2F" : "#212121"
+                            }
+                        }
+
+                        Row {
+                            spacing: 2
+                            Label { text: qsTr("帧率:"); font.pixelSize: 11 }
+                            Label {
+                                id: lbCheckFps
+                                text: backend.checkFps > 0 ? backend.checkFps : ""
+                                font.bold: true; font.pixelSize: 11
+                                color: backend.valuesChanged && backend.checkFps !== backend.dbFps ? "#D32F2F" : "#212121"
+                            }
                         }
                     }
 
-                    Row {
-                        spacing: 4
-                        Label { text: qsTr("高:"); font.pixelSize: 11 }
-                        Label {
-                            id: lbCheckHeight
-                            text: backend.checkHeight > 0 ? backend.checkHeight : ""
-                            font.bold: true; font.pixelSize: 11
-                            color: backend.valuesChanged && backend.checkHeight !== backend.dbHeight ? "#D32F2F" : "#212121"
-                        }
-                    }
-
-                    Row {
-                        spacing: 4
-                        Label { text: qsTr("帧率:"); font.pixelSize: 11 }
-                        Label {
-                            id: lbCheckFps
-                            text: backend.checkFps > 0 ? backend.checkFps : ""
-                            font.bold: true; font.pixelSize: 11
-                            color: backend.valuesChanged && backend.checkFps !== backend.dbFps ? "#D32F2F" : "#212121"
-                        }
-                    }
-
-                    //进度（同行显示）
-                    Row {
-                        spacing: 4
-                        Label { text: qsTr("进度:"); font.pixelSize: 11 }
-                        Label { id: lbCheckCount; text: (backend.checkIndex + 1) + " / " + backend.checkTotal; font.bold: true; font.pixelSize: 11 }
-                    }
                 }
             }
         }
 
         //检测进度条
-        IptvProgressBar {
+        RowLayout {
             Layout.fillWidth: true
-            implicitHeight: 16
-            value: backend.checkProgress / 100.0
+            spacing: 4
+            Label { text: qsTr("进度:"); font.pixelSize: 11 }
+            Label {
+                id: lbCheckCount
+                text: (backend.checkIndex + 1) + " / " + backend.checkTotal
+                font.bold: true
+                font.pixelSize: 11
+            }
+            IptvProgressBar {
+                Layout.fillWidth: true
+                implicitHeight: 16
+                value: backend.checkProgress / 100.0
+            }
         }
 
         //操作按钮区
@@ -451,7 +473,7 @@ Item {
         standardButtons: Dialog.Ok | Dialog.Cancel
 
         Label {
-            text: qsTr("检测到分辨率或帧率与数据库不一致，是否提交更新？")
+            text: qsTr("检测到HLG、分辨率或帧率与已保存数据不一致，是否保存当前检测结果？")
             font.pixelSize: 11
         }
 

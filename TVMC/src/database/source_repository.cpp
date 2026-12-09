@@ -16,8 +16,8 @@ bool SourceRepository::insertSource(const TvSource &source)
     QSqlQuery query(*m_db);
     //自动生成ID并插入信号源记录
     query.prepare(
-        "INSERT INTO tv_source_info (id, tv_id, ip, port, width, height, fps, last_check_date, type, notes) "
-        "VALUES (COALESCE((SELECT MAX(id)+1 FROM tv_source_info), 0), :tv_id, :ip, :port, :width, :height, :fps, :last_check_date, :type, :notes)");
+        "INSERT INTO tv_source_info (id, tv_id, ip, port, width, height, fps, last_check_date, type, notes, hlg) "
+        "VALUES (COALESCE((SELECT MAX(id)+1 FROM tv_source_info), 0), :tv_id, :ip, :port, :width, :height, :fps, :last_check_date, :type, :notes, :hlg)");
     query.bindValue(":tv_id", source.tvId);
     query.bindValue(":ip", source.ip);
     query.bindValue(":port", source.port);
@@ -27,6 +27,7 @@ bool SourceRepository::insertSource(const TvSource &source)
     query.bindValue(":last_check_date", source.lastCheckDate.isValid() ? source.lastCheckDate : QDateTime::currentDateTime());
     query.bindValue(":type", source.type);
     query.bindValue(":notes", source.notes);
+    query.bindValue(":hlg", source.hlg);
     
     if (!query.exec()) {
         qWarning() << "Failed to insert source:" << query.lastError().text();
@@ -42,7 +43,8 @@ bool SourceRepository::updateSource(const TvSource &source)
     query.prepare(
         "UPDATE tv_source_info SET tv_id = :tv_id, port = :port, width = :width, "
         "height = :height, fps = :fps, last_check_date = :last_check_date, "
-        "type = :type, notes = :notes WHERE ip = :ip");
+        "type = :type, notes = :notes, "
+        "hlg = CASE WHEN :hlg_provided THEN :hlg ELSE hlg END WHERE ip = :ip");
     query.bindValue(":tv_id", source.tvId);
     query.bindValue(":port", source.port);
     query.bindValue(":width", source.width);
@@ -51,6 +53,8 @@ bool SourceRepository::updateSource(const TvSource &source)
     query.bindValue(":last_check_date", QDateTime::currentDateTime());
     query.bindValue(":type", source.type);
     query.bindValue(":notes", source.notes);
+    query.bindValue(":hlg", source.hlg);
+    query.bindValue(":hlg_provided", source.hlgStatusProvided);
     query.bindValue(":ip", source.ip);
     
     if (!query.exec()) {
@@ -142,7 +146,7 @@ QJsonArray SourceRepository::getCheckList(bool normalType, int order)
     
     //构建联表查询SQL
     QString sql = "SELECT tsi.id, tsi.tv_id, tsi.ip, tsi.port, tsi.width, tsi.height, "
-                  "tsi.fps, tsi.last_check_date, tsi.type, tsi.notes, ti.name, ti.channel_id "
+                  "tsi.fps, tsi.last_check_date, tsi.type, tsi.notes, ti.name, ti.channel_id, tsi.hlg "
                   "FROM tv_source_info tsi "
                   "JOIN tv_info ti ON ti.id = tsi.tv_id ";
     
@@ -161,8 +165,10 @@ QJsonArray SourceRepository::getCheckList(bool normalType, int order)
                "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[2]'), "
                "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[3]')";
     } else {
-        //按频道编号和分辨率排序
-        sql += "ORDER BY ti.channel_id, (tsi.width * tsi.height) DESC";
+        //同一频道编号下先比较画质参数，相同时优先已确认的HLG源。
+        sql += "ORDER BY ti.channel_id, (tsi.width * tsi.height) DESC, "
+               "tsi.width DESC, tsi.height DESC, tsi.fps DESC, tsi.type DESC, "
+               "(tsi.hlg = 1) DESC, tsi.id";
     }
     
     if (!query.exec(sql)) {
@@ -185,6 +191,7 @@ QJsonArray SourceRepository::getCheckList(bool normalType, int order)
         obj["notes"] = query.value(9).toString();
         obj["name"] = query.value(10).toString();
         obj["channel_id"] = query.value(11).toInt();
+        obj["hlg"] = query.value(12).toInt();
         list.append(obj);
     }
     
@@ -195,23 +202,14 @@ QJsonArray SourceRepository::getTvListByGroup(const QString &group, bool withLog
 {
     QSqlQuery query(*m_db);
     
-    //按分组查询频道列表
-    QString sql;
-    if (withLogo) {
-        sql = "SELECT ti.channel_id, ti.name, tsi.ip, tsi.port, tsi.type, ti.logo_name "
-              "FROM tv_info ti "
-              "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
-              "WHERE ti.\"group\" = :group "
-              "ORDER BY ti.channel_id, tsi.type DESC, tsi.fps DESC, "
-              "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[0]')";
-    } else {
-        sql = "SELECT ti.channel_id, ti.name, tsi.ip, tsi.port "
-              "FROM tv_info ti "
-              "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
-              "WHERE ti.\"group\" = :group "
-              "ORDER BY ti.channel_id, tsi.type DESC, tsi.fps DESC, "
-              "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[0]')";
-    }
+    // 按分组查询频道列表。
+    QString sql = "SELECT ti.channel_id, ti.name, tsi.ip, tsi.port, tsi.type, tsi.hlg, tsi.fps";
+    if (withLogo) sql += ", ti.logo_name";
+    sql += " FROM tv_info ti "
+           "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
+           "WHERE ti.\"group\" = :group "
+           "ORDER BY ti.channel_id, tsi.type DESC, tsi.fps DESC, tsi.hlg DESC, "
+           "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[0]')";
     
     query.prepare(sql);
     query.bindValue(":group", group);
@@ -229,10 +227,12 @@ QJsonArray SourceRepository::getTvListByGroup(const QString &group, bool withLog
         obj["ip"] = query.value(2).toString();
         obj["port"] = query.value(3).toInt();
         obj["group"] = group;
+        obj["type"] = query.value(4).toInt();
+        obj["hlg"] = query.value(5).toInt();
+        obj["fps"] = query.value(6).toInt();
         
         if (withLogo) {
-            obj["type"] = query.value(4).toInt();
-            obj["logo_name"] = query.value(5).toString();
+            obj["logo_name"] = query.value(7).toString();
         }
         
         list.append(obj);
@@ -271,11 +271,11 @@ QSqlQueryModel *SourceRepository::createJoinedTableModel(QObject *parent)
     //创建频道-信号源联表查询模型
     model->setQuery(
         "SELECT ti.id, ti.channel_id, ti.name, ti.\"group\", tsi.ip, tsi.port, "
-        "tsi.width, tsi.height, tsi.fps, st.name as type, tsi.notes "
+        "tsi.width, tsi.height, tsi.fps, st.name || CASE WHEN tsi.hlg = 1 THEN '(HLG)' ELSE '' END as type, tsi.notes "
         "FROM tv_info ti "
         "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
         "JOIN source_type st ON st.id = tsi.type "
-        "ORDER BY ti.channel_id, tsi.width DESC, tsi.fps DESC",
+        "ORDER BY ti.channel_id, tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC",
         *m_db);
     
     //设置中文列标题

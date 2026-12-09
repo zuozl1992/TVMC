@@ -2,7 +2,7 @@
 # Fix FFmpeg library paths in app bundle
 APP_BUNDLE="$1"
 FFMPEG_LIB_PATH="$2"
-APP_EXEC="$APP_BUNDLE/Contents/MacOS/IPTVManager"
+APP_EXEC="$APP_BUNDLE/Contents/MacOS/TVMC"
 
 if [ ! -d "$APP_BUNDLE/Contents/Frameworks" ]; then
     exit 0

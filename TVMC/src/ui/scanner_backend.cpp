@@ -27,6 +27,8 @@ ScannerBackend::ScannerBackend(QObject *parent)
             this, &ScannerBackend::onCurrentUrlChanged);
     connect(m_scanService, &Logic::ScanService::scanFinished,
             this, &ScannerBackend::onScanFinished);
+    connect(m_scanService, &Logic::ScanService::scanStopped,
+            this, &ScannerBackend::onScanStopped);
 }
 
 //属性访问器实现
@@ -66,6 +68,9 @@ void ScannerBackend::initialize()
 
 void ScannerBackend::startScan(const QString &urlInput, bool useUrl)
 {
+    if (m_scanning || m_scanService->isRunning())
+        return;
+
     //展开URL模板
     QStringList urls;
     if (useUrl)
@@ -105,11 +110,10 @@ void ScannerBackend::startScan(const QString &urlInput, bool useUrl)
 
 void ScannerBackend::stopScan()
 {
-    m_scanning = false;
-    m_currentUrl = tr("扫描已停止");
-    m_scanService->stop();
+    if (!m_scanning) return;
+    m_currentUrl = tr("正在停止扫描");
     emit statusTextChanged();
-    emit scanningChanged();
+    m_scanService->stop();
 }
 
 void ScannerBackend::clearResults()
@@ -222,6 +226,14 @@ void ScannerBackend::onScanFinished()
     m_currentUrl = tr("扫描完成");
     emit statusTextChanged();
     emit progressChanged();
+    emit scanningChanged();
+}
+
+void ScannerBackend::onScanStopped()
+{
+    m_scanning = false;
+    m_currentUrl = tr("扫描已停止");
+    emit statusTextChanged();
     emit scanningChanged();
 }
 

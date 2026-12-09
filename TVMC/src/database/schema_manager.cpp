@@ -49,6 +49,7 @@ bool SchemaManager::ensureSchema(QSqlDatabase &db)
         "  last_check_date DATETIME NOT NULL,"
         "  type INTEGER NOT NULL DEFAULT 0,"
         "  notes TEXT,"
+        "  hlg INTEGER NOT NULL DEFAULT -1 CHECK (hlg IN (-1, 0, 1)),"
         "  CONSTRAINT tv_source_info_ibfk_1 FOREIGN KEY (tv_id) REFERENCES tv_info (id) "
         "    ON DELETE CASCADE ON UPDATE CASCADE,"
         "  CONSTRAINT tv_source_info_ibfk_2 FOREIGN KEY (type) REFERENCES source_type (id) "
@@ -56,6 +57,26 @@ bool SchemaManager::ensureSchema(QSqlDatabase &db)
         "  UNIQUE(ip ASC)"
         ")")) {
         qCritical() << "Failed to create tv_source_info table:" << query.lastError().text();
+        return false;
+    }
+
+    //为已存在的数据库增加HLG三态字段；历史源的色彩信息未知。
+    bool hasHlgColumn = false;
+    if (!query.exec("PRAGMA table_info(tv_source_info)")) {
+        qCritical() << "Failed to inspect tv_source_info schema:" << query.lastError().text();
+        return false;
+    }
+    while (query.next()) {
+        if (query.value(1).toString() == QLatin1String("hlg")) {
+            hasHlgColumn = true;
+            break;
+        }
+    }
+    query.finish();
+    if (!hasHlgColumn && !query.exec(
+            "ALTER TABLE tv_source_info ADD COLUMN hlg INTEGER NOT NULL DEFAULT -1 "
+            "CHECK (hlg IN (-1, 0, 1))")) {
+        qCritical() << "Failed to add HLG status column:" << query.lastError().text();
         return false;
     }
     
@@ -71,7 +92,7 @@ bool SchemaManager::ensureSchema(QSqlDatabase &db)
 int SchemaManager::currentVersion(QSqlDatabase &db)
 {
     Q_UNUSED(db)
-    return 1;  //当前模式版本
+    return 2;  //HLG色彩传递状态
 }
 
 bool SchemaManager::createDefaultData(QSqlDatabase &db)

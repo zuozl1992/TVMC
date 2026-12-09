@@ -99,6 +99,7 @@ private slots:
     void onScanProgress(int pos, int count, int okCount, int errorCount);
     void onCurrentUrlChanged(const QString &url);
     void onScanFinished();
+    void onScanStopped();
 
 private:
     Logic::ScanService *m_scanService;

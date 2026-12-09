@@ -9,18 +9,16 @@ set(CMAKE_AUTOUIC ON)
 
 # 禁用QML调试
 set(QT_QML_DEBUG OFF)
-if(WIN32)
-    set(FFMPEG_DIR D:/WorkSpace/ThirdParty/FFmpeg/win_64_8_1_2)
-endif()
 # Platform detection and FFmpeg discovery
 include(cmake/Platform.cmake)
 include(cmake/FindFFmpeg.cmake)
 
-# Qt6
-find_package(Qt6 6.8 REQUIRED COMPONENTS
-    Core Quick QuickControls2 Network Sql LinguistTools)
+# QXlsx uses Qt's private ZIP reader/writer. Load GuiPrivate in this scope so
+# Qt can also resolve it when finalizing the application and test targets.
+find_package(Qt6 6.12 REQUIRED COMPONENTS
+    Core Gui GuiPrivate Quick QuickControls2 Network Sql LinguistTools)
 
-# QXlsx (cross-platform Excel export)
+# QXlsx sources are versioned with TVMC; no submodule initialization is needed.
 add_subdirectory(third_party/qxlsx)
 
 # Application modules
@@ -51,6 +49,9 @@ if(APPLE)
     target_sources(TVMC PRIVATE ${APP_ICON})
     set_target_properties(TVMC PROPERTIES
         MACOSX_BUNDLE_ICON_FILE AppIcon.icns
+        MACOSX_BUNDLE_GUI_IDENTIFIER "com.iptv.tvmc"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     )
 endif()
 
@@ -83,6 +84,15 @@ install(TARGETS TVMC
     BUNDLE DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
+
+if(WIN32)
+    tvmc_copy_ffmpeg_runtime(TVMC)
+    install(FILES ${FFMPEG_RUNTIME_DLLS} DESTINATION ${CMAKE_INSTALL_BINDIR})
+    if(EXISTS "${FFMPEG_DIR}/LICENSE")
+        install(FILES "${FFMPEG_DIR}/LICENSE"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/TVMC/ffmpeg")
+    endif()
+endif()
 
 # Deploy script (Qt specific)
 qt_generate_deploy_app_script(

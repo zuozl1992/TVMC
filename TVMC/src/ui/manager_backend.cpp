@@ -29,7 +29,12 @@
 #include <QDebug>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFileInfo>
 #include <QSettings>
+#include <QTimer>
+#include <QVector>
+
+#include <algorithm>
 
 namespace Iptv::Ui {
 
@@ -78,7 +83,12 @@ void ManagerBackend::initialize(const QString &configPath, const QString &dbPath
 
     //初始化指南管理器
     m_guideManager = new Logic::GuideManager(m_httpClient, this);
-    m_guideManager->init(QFileInfo(configPath).absolutePath());
+    m_guideManager->init(QFileInfo(configPath).absolutePath(), m_config->epgUrl());
+    connect(m_guideManager, &Logic::GuideManager::downloadFinished, this, [this](const QString &error) {
+        m_epgDownloading = false;
+        emit epgDownloadingChanged();
+        emit epgUpdateFinished(error);
+    });
 
     //初始化业务服务
     m_channelService = new Logic::ChannelService(m_channelRepo, m_sourceRepo, m_guideManager, this);
@@ -88,11 +98,11 @@ void ManagerBackend::initialize(const QString &configPath, const QString &dbPath
     m_queryModel = new Database::SqlQueryModelQml(this);
     m_queryModel->setQuerySql(
         "SELECT ti.id, ti.channel_id, ti.name, ti.\"group\", tsi.ip, tsi.port, "
-        "tsi.width, tsi.height, tsi.fps, st.name as type, tsi.notes "
+        "tsi.width, tsi.height, tsi.fps, st.name || CASE WHEN tsi.hlg = 1 THEN '(HLG)' ELSE '' END as type, tsi.notes "
         "FROM tv_info ti "
         "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
         "JOIN source_type st ON st.id = tsi.type "
-        "ORDER BY ti.channel_id, tsi.width DESC, tsi.fps DESC",
+        "ORDER BY ti.channel_id, tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC",
         *m_dbManager->database());
     m_tableModel = new QSqlTableModel(this, *m_dbManager->database());
     m_tableModel->setTable("tv_info");
@@ -118,6 +128,9 @@ void ManagerBackend::initialize(const QString &configPath, const QString &dbPath
 
     //触发配置变更信号，强制QML重新绑定
     emit configChanged();
+    emit epgUrlChanged();
+    emit browseDataChanged();
+    emit channelDataChanged();
 }
 
 void ManagerBackend::setFrameImageProvider(FrameImageProvider *provider)
@@ -140,6 +153,49 @@ QString ManagerBackend::httpUrl() const { return m_config ? m_config->httpUrl() 
 void ManagerBackend::setHttpUrl(const QString &url) { if (m_config) m_config->setHttpUrl(url); }
 QString ManagerBackend::fileUrl() const { return m_config ? m_config->fileUrl() : QString(); }
 void ManagerBackend::setFileUrl(const QString &url) { if (m_config) m_config->setFileUrl(url); }
+QString ManagerBackend::epgUrl() const { return m_config ? m_config->epgUrl() : QString(); }
+bool ManagerBackend::epgDownloading() const { return m_epgDownloading; }
+
+void ManagerBackend::saveEpgUrl(const QString &url)
+{
+    if (m_epgDownloading)
+        return;
+    if (!m_config || !m_guideManager) {
+        emit epgUpdateFinished(tr("EPG 配置尚未初始化。"));
+        return;
+    }
+
+    const QString address = url.trimmed();
+    const QUrl downloadUrl(address, QUrl::StrictMode);
+    if (!address.isEmpty() && !Logic::GuideManager::isDownloadUrl(downloadUrl)) {
+        emit epgUpdateFinished(tr("请输入有效的 HTTP 或 HTTPS 地址。"));
+        return;
+    }
+
+    if (address != epgUrl()) {
+        if (!m_guideManager->clearCache()) {
+            emit epgUpdateFinished(tr("无法删除旧的 EPG 缓存。"));
+            return;
+        }
+        if (!m_config->setEpgUrl(address)) {
+            emit epgUpdateFinished(tr("无法保存 EPG 地址。"));
+            return;
+        }
+        emit epgUrlChanged();
+    } else if (address.isEmpty()) {
+        return;
+    }
+
+    if (address.isEmpty()) {
+        emit epgUpdateFinished(QString());
+        return;
+    }
+
+    m_epgDownloading = true;
+    emit epgDownloadingChanged();
+    m_guideManager->downloadGuide(downloadUrl);
+}
+
 QString ManagerBackend::groupAddress() const { return m_config ? m_config->groupAddress() : QString(); }
 void ManagerBackend::setGroupAddress(const QString &addr) { if (m_config) m_config->setGroupAddress(addr); }
 QString ManagerBackend::groupPort() const { return m_config ? m_config->groupPort() : QString(); }
@@ -153,30 +209,9 @@ void ManagerBackend::setMergeChannels(bool enabled) { if (m_config) m_config->se
 bool ManagerBackend::addLogoEnabled() const { return m_config ? m_config->addLogoEnabled() : false; }
 void ManagerBackend::setAddLogoEnabled(bool enabled) { if (m_config) m_config->setAddLogoEnabled(enabled); }
 bool ManagerBackend::addHdSuffix() const { return m_config ? m_config->addHdSuffix() : false; }
-QString ManagerBackend::maxExportResolution() const { return m_config ? m_config->maxExportResolution() : "8K"; }
-void ManagerBackend::setMaxExportResolution(const QString &resolution) { if (m_config) m_config->setMaxExportResolution(resolution); }
-
-//根据清晰度名称获取最大类型ID（0=TS, 1=SD, 2=HD, 3=4K, 4=8K）
-static int maxTypeFromResolution(const QString &res)
-{
-    if (res == "HD") return 2;
-    if (res == "4K") return 3;
-    return 4; // 8K 或未知值时不限制
-}
-
-//按最大清晰度过滤频道列表
-static QJsonArray filterByMaxResolution(const QJsonArray &list, int maxType)
-{
-    QJsonArray result;
-    for (const QJsonValue &val : list) {
-        QJsonObject obj = val.toObject();
-        if (obj.value("type").toInt() <= maxType) {
-            result.append(val);
-        }
-    }
-    return result;
-}
 void ManagerBackend::setAddHdSuffix(bool enabled) { if (m_config) m_config->setAddHdSuffix(enabled); }
+QStringList ManagerBackend::exportQualities() const { return m_config ? m_config->exportQualities() : QStringList(); }
+void ManagerBackend::setExportQualities(const QStringList &qualities) { if (m_config) m_config->setExportQualities(qualities); }
 QString ManagerBackend::fccUrl() const { return m_config ? m_config->fccUrl() : QString(); }
 void ManagerBackend::setFccUrl(const QString &url) { if (m_config) m_config->setFccUrl(url); }
 bool ManagerBackend::fccEnabled() const { return m_config ? m_config->fccEnabled() : false; }
@@ -200,6 +235,14 @@ void ManagerBackend::setCheckName(const QString &name) { m_checkName = name; emi
 int ManagerBackend::checkWidth() const { return m_checkWidth; }
 int ManagerBackend::checkHeight() const { return m_checkHeight; }
 int ManagerBackend::checkFps() const { return m_checkFps; }
+int ManagerBackend::checkHlg() const { return m_checkHlg; }
+void ManagerBackend::setCheckHlg(int hlg)
+{
+    if (hlg < -1 || hlg > 1 || m_checkHlg == hlg) return;
+    m_checkHlg = hlg;
+    emit checkHlgChanged();
+    emit valuesChangedSignal();
+}
 int ManagerBackend::checkSourceType() const { return m_checkSourceType; }
 void ManagerBackend::setCheckSourceType(int type) { m_checkSourceType = type; emit checkSourceTypeChanged(); }
 QString ManagerBackend::checkNotes() const { return m_checkNotes; }
@@ -207,8 +250,10 @@ void ManagerBackend::setCheckNotes(const QString &notes) { m_checkNotes = notes;
 int ManagerBackend::dbWidth() const { return m_dbWidth; }
 int ManagerBackend::dbHeight() const { return m_dbHeight; }
 int ManagerBackend::dbFps() const { return m_dbFps; }
+int ManagerBackend::dbHlg() const { return m_dbHlg; }
 bool ManagerBackend::valuesChanged() const {
-    return (m_checkWidth != m_dbWidth) || (m_checkHeight != m_dbHeight) || (m_checkFps != m_dbFps);
+    return (m_checkWidth != m_dbWidth) || (m_checkHeight != m_dbHeight)
+           || (m_checkFps != m_dbFps) || (m_checkHlg != m_dbHlg);
 }
 CheckListModel* ManagerBackend::checkListModel() const { return m_checkListModel; }
 QPixmap ManagerBackend::logoPixmap() const { return m_logoPixmap; }
@@ -242,9 +287,10 @@ QJsonArray ManagerBackend::getBrowseData()
 
 void ManagerBackend::sortBrowseData(int column, bool ascending)
 {
+    if (!m_queryModel || !m_dbManager) return;
     //列映射：0=channelId, 1=name, 2=group, 3=ip, 4=port, 5=width, 6=height, 7=fps, 8=type
     QString sql = "SELECT ti.id, ti.channel_id, ti.name, ti.\"group\", tsi.ip, tsi.port, "
-                  "tsi.width, tsi.height, tsi.fps, st.name as type, tsi.notes "
+                  "tsi.width, tsi.height, tsi.fps, st.name || CASE WHEN tsi.hlg = 1 THEN '(HLG)' ELSE '' END as type, tsi.notes "
                   "FROM tv_info ti "
                   "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
                   "JOIN source_type st ON st.id = tsi.type ";
@@ -252,19 +298,19 @@ void ManagerBackend::sortBrowseData(int column, bool ascending)
     QString dir = ascending ? "ASC" : "DESC";
 
     switch (column) {
-    case 0: order = "ORDER BY ti.channel_id " + dir + ", tsi.width DESC, tsi.fps DESC"; break;
-    case 1: order = "ORDER BY ti.name " + dir + ", tsi.width DESC, tsi.fps DESC"; break;
+    case 0: order = "ORDER BY ti.channel_id " + dir + ", tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
+    case 1: order = "ORDER BY ti.name " + dir + ", tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
     case 2: order = "ORDER BY ti.\"group\" " + dir + ", ti.channel_id ASC"; break;
     case 3: order = "ORDER BY json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[0]') " + dir + ","
                    "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[1]'),"
                    "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[2]'),"
                    "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[3]')"; break;
-    case 4: order = "ORDER BY tsi.port " + dir + ", tsi.width DESC, tsi.fps DESC"; break;
-    case 5: order = "ORDER BY tsi.width " + dir + ", ti.channel_id ASC, tsi.fps DESC"; break;
-    case 6: order = "ORDER BY tsi.height " + dir + ", ti.channel_id ASC, tsi.fps DESC"; break;
-    case 7: order = "ORDER BY tsi.fps " + dir + ", ti.channel_id ASC, tsi.width DESC"; break;
-    case 8: order = "ORDER BY tsi.type " + dir + ", ti.channel_id ASC, tsi.fps DESC"; break;
-    default: order = "ORDER BY ti.channel_id " + dir + ", tsi.width DESC, tsi.fps DESC"; break;
+    case 4: order = "ORDER BY tsi.port " + dir + ", tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
+    case 5: order = "ORDER BY tsi.width " + dir + ", ti.channel_id ASC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
+    case 6: order = "ORDER BY tsi.height " + dir + ", ti.channel_id ASC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
+    case 7: order = "ORDER BY tsi.fps " + dir + ", (tsi.hlg = 1) DESC, ti.channel_id ASC, tsi.width DESC"; break;
+    case 8: order = "ORDER BY tsi.type " + dir + ", ti.channel_id ASC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
+    default: order = "ORDER BY ti.channel_id " + dir + ", tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
     }
 
     m_queryModel->setQuerySql(sql + order, *m_dbManager->database());
@@ -276,8 +322,12 @@ QJsonArray ManagerBackend::getChannelData()
     QJsonArray result;
     if (!m_tableModel) return result;
 
+    while (m_tableModel->canFetchMore())
+        m_tableModel->fetchMore();
+
     for (int row = 0; row < m_tableModel->rowCount(); ++row) {
         QJsonObject obj;
+        obj["id"] = m_tableModel->data(m_tableModel->index(row, 0)).toInt();
         obj["channelId"] = m_tableModel->data(m_tableModel->index(row, 1)).toString();
         obj["name"] = m_tableModel->data(m_tableModel->index(row, 2)).toString();
         obj["group"] = m_tableModel->data(m_tableModel->index(row, 3)).toString();
@@ -330,6 +380,23 @@ bool ManagerBackend::createScanFile(const QString &filePath)
     return generator.generate(filePath, {}, scanIps, opts);
 }
 
+static QJsonArray filterByExportQuality(const QJsonArray &sources, const QStringList &qualities)
+{
+    // 类型 ID 从 1（SD）到 4（8K），TS 为测试源。
+    static const QStringList qualityByType = {QString(), "SD", "HD", "4K", "8K"};
+    QJsonArray result;
+    for (const auto &value : sources) {
+        const auto source = value.toObject();
+        const int type = source.value("type").toInt();
+        if (type <= 0 || type >= qualityByType.size()) continue;
+
+        const QString quality = source.value("hlg").toInt() == 1
+            ? QStringLiteral("HLG") : qualityByType.at(type);
+        if (qualities.contains(quality)) result.append(value);
+    }
+    return result;
+}
+
 void ManagerBackend::exportM3u(const QString &filePath)
 {
     Export::ExportOptions opts;
@@ -343,17 +410,35 @@ void ManagerBackend::exportM3u(const QString &filePath)
     opts.logoBaseUrl = m_config->fileUrl();
     opts.groups = m_config->selectedGroups();
 
-    //按最大清晰度过滤
-    int maxType = maxTypeFromResolution(m_config->maxExportResolution());
+    const auto qualities = m_config->exportQualities();
 
-    QJsonArray channelList;
+    QVector<QJsonObject> selectedSources;
     for (const QString &group : opts.groups) {
-        QJsonArray list = m_sourceRepo->getTvListByGroup(group, true);
-        list = filterByMaxResolution(list, maxType);
+        const auto list = filterByExportQuality(m_sourceRepo->getTvListByGroup(group, true), qualities);
         for (const QJsonValue &val : list) {
-            channelList.append(val);
+            selectedSources.append(val.toObject());
         }
     }
+
+    auto firstIpSegment = [](const QJsonObject &source) {
+        return source.value("ip").toString().section('.', 0, 0).toInt();
+    };
+    std::stable_sort(selectedSources.begin(), selectedSources.end(),
+                     [&](const QJsonObject &left, const QJsonObject &right) {
+        if (left.value("channel_id").toInt() != right.value("channel_id").toInt())
+            return left.value("channel_id").toInt() < right.value("channel_id").toInt();
+        if (left.value("type").toInt() != right.value("type").toInt())
+            return left.value("type").toInt() > right.value("type").toInt();
+        if (left.value("fps").toInt() != right.value("fps").toInt())
+            return left.value("fps").toInt() > right.value("fps").toInt();
+        if (left.value("hlg").toInt() != right.value("hlg").toInt())
+            return left.value("hlg").toInt() > right.value("hlg").toInt();
+        return firstIpSegment(left) < firstIpSegment(right);
+    });
+
+    QJsonArray channelList;
+    for (const auto &source : selectedSources)
+        channelList.append(source);
 
     Export::M3uExporter exporter;
     exporter.exportToFile(filePath, channelList, opts);
@@ -369,13 +454,11 @@ void ManagerBackend::exportTxt(const QString &filePath)
     opts.mergeChannels = m_config->mergeChannels();
     opts.groups = m_config->selectedGroups();
 
-    //按最大清晰度过滤
-    int maxType = maxTypeFromResolution(m_config->maxExportResolution());
+    const auto qualities = m_config->exportQualities();
 
     QHash<QString, QJsonArray> groupedLists;
     for (const QString &group : opts.groups) {
-        QJsonArray list = m_sourceRepo->getTvListByGroup(group, false);
-        list = filterByMaxResolution(list, maxType);
+        const auto list = filterByExportQuality(m_sourceRepo->getTvListByGroup(group, false), qualities);
         if (!list.isEmpty()) {
             groupedLists[group] = list;
         }
@@ -423,6 +506,10 @@ void ManagerBackend::startCheck(bool normalType, bool orderByIp)
     m_dbWidth = source.value("width").toInt();
     m_dbHeight = source.value("height").toInt();
     m_dbFps = source.value("fps").toInt();
+    m_dbHlg = source.value("hlg").toInt(-1);
+    emit dbHlgChanged();
+    m_checkHlg = m_dbHlg;
+    emit checkHlgChanged();
     buildCheckUrl();
     m_checkService->startCheck(source, m_currentCheckUrl);
     emit checkUrlChanged();
@@ -440,6 +527,10 @@ void ManagerBackend::nextCheck()
     m_dbWidth = source.value("width").toInt();
     m_dbHeight = source.value("height").toInt();
     m_dbFps = source.value("fps").toInt();
+    m_dbHlg = source.value("hlg").toInt(-1);
+    emit dbHlgChanged();
+    m_checkHlg = m_dbHlg;
+    emit checkHlgChanged();
     buildCheckUrl();
     m_checkService->startCheck(source, m_currentCheckUrl);
     emit checkUrlChanged();
@@ -457,6 +548,10 @@ void ManagerBackend::prevCheck()
     m_dbWidth = source.value("width").toInt();
     m_dbHeight = source.value("height").toInt();
     m_dbFps = source.value("fps").toInt();
+    m_dbHlg = source.value("hlg").toInt(-1);
+    emit dbHlgChanged();
+    m_checkHlg = m_dbHlg;
+    emit checkHlgChanged();
     buildCheckUrl();
     m_checkService->startCheck(source, m_currentCheckUrl);
     emit checkUrlChanged();
@@ -470,6 +565,10 @@ void ManagerBackend::recheck()
     m_dbWidth = source.value("width").toInt();
     m_dbHeight = source.value("height").toInt();
     m_dbFps = source.value("fps").toInt();
+    m_dbHlg = source.value("hlg").toInt(-1);
+    emit dbHlgChanged();
+    m_checkHlg = m_dbHlg;
+    emit checkHlgChanged();
     buildCheckUrl();
     m_checkService->startCheck(source, m_currentCheckUrl);
     emit checkUrlChanged();
@@ -498,6 +597,8 @@ bool ManagerBackend::submitCheck()
     tvSource.width = m_checkWidth;
     tvSource.height = m_checkHeight;
     tvSource.fps = m_checkFps;
+    tvSource.hlg = m_checkHlg;
+    tvSource.hlgStatusProvided = true;
     tvSource.type = m_checkSourceType;
     tvSource.notes = m_checkNotes;
 
@@ -507,12 +608,17 @@ bool ManagerBackend::submitCheck()
         m_dbWidth = m_checkWidth;
         m_dbHeight = m_checkHeight;
         m_dbFps = m_checkFps;
+        m_dbHlg = m_checkHlg;
+        emit dbHlgChanged();
         //同步更新m_checkList中的数据
         QJsonObject updatedSource = m_checkList[m_checkIndex].toObject();
         updatedSource["width"] = m_checkWidth;
         updatedSource["height"] = m_checkHeight;
         updatedSource["fps"] = m_checkFps;
+        updatedSource["type"] = m_checkSourceType;
+        updatedSource["hlg"] = m_checkHlg;
         m_checkList[m_checkIndex] = updatedSource;
+        m_checkListModel->updateSource(m_checkIndex, updatedSource);
         refreshBrowseTable();
         refreshChannelTable();
         emit browseDataChanged();
@@ -544,30 +650,16 @@ void ManagerBackend::removeCheck()
     refreshBrowseTable();
 }
 
-bool ManagerBackend::updateChannel(int row, const QString &field, const QString &value)
+bool ManagerBackend::updateChannel(int id, const QString &field, const QString &value)
 {
-    if (!m_tableModel || row < 0 || row >= m_tableModel->rowCount()) {
-        qWarning() << "updateChannel: invalid row" << row;
+    if (!m_channelRepo || !m_channelRepo->updateField(id, field, value))
         return false;
-    }
 
-    int column = -1;
-    if (field == "channelId") column = 1;
-    else if (field == "name") column = 2;
-    else if (field == "group") column = 3;
-    else if (field == "city") column = 4;
-    else if (field == "describe") column = 5;
-    else if (field == "notes") column = 6;
-    else if (field == "logoName") column = 7;
-    else {
-        qWarning() << "updateChannel: unknown field" << field;
-        return false;
-    }
-
-    QModelIndex idx = m_tableModel->index(row, column);
-    bool result = m_tableModel->setData(idx, value);
-    qInfo() << "updateChannel: row=" << row << "field=" << field << "value=" << value << "result=" << result;
-    return result;
+    refreshChannelTable();
+    refreshBrowseTable();
+    emit browseDataChanged();
+    QTimer::singleShot(0, this, [this]() { emit channelDataChanged(); });
+    return true;
 }
 
 bool ManagerBackend::channelExists(const QString &name)
@@ -582,15 +674,12 @@ QString ManagerBackend::validateSourceType(int type, int width, int height)
     //TS类型不做验证
     if (type == 0) return QString();
 
-    //SD: 720p及以下 (1280x720, 720x480, 720x576等)
+    // SD 接受 1280×720 以内的有效分辨率。
     if (type == 1) {
-        if ((width == 1280 && height == 720) ||
-            (width == 720 && (height == 480 || height == 576)) ||
-            (width == 640 && height == 480) ||
-            (width == 480 && height == 576)) {
+        if (width > 0 && width <= 1280 && height > 0 && height <= 720) {
             return QString();
         }
-        return tr("SD类型应为720p及以下分辨率（1280x720/720x480/720x576）");
+        return tr("SD 类型的宽、高必须大于 0，且宽度不超过 1280、高度不超过 720");
     }
 
     //HD: 1080p (1920x1080)
@@ -623,26 +712,26 @@ QString ManagerBackend::validateSourceType(int type, int width, int height)
 void ManagerBackend::sortBrowseTable(int column)
 {
     QString sql = "SELECT ti.id, ti.channel_id, ti.name, ti.\"group\", tsi.ip, tsi.port, "
-                  "tsi.width, tsi.height, tsi.fps, st.name as type, tsi.notes "
+                  "tsi.width, tsi.height, tsi.fps, st.name || CASE WHEN tsi.hlg = 1 THEN '(HLG)' ELSE '' END as type, tsi.notes "
                   "FROM tv_info ti "
                   "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
                   "JOIN source_type st ON st.id = tsi.type ";
 
     switch (column) {
-    case 1: sql += "ORDER BY ti.channel_id, tsi.width DESC, tsi.fps DESC"; break;
-    case 2: sql += "ORDER BY ti.name, tsi.width DESC, tsi.fps DESC"; break;
-    case 3: sql += "ORDER BY ti.\"group\", ti.channel_id, tsi.width DESC, tsi.fps DESC"; break;
+    case 1: sql += "ORDER BY ti.channel_id, tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
+    case 2: sql += "ORDER BY ti.name, tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
+    case 3: sql += "ORDER BY ti.\"group\", ti.channel_id, tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
     case 4: sql += "ORDER BY json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[0]'),"
                    "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[1]'),"
                    "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[2]'),"
                    "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[3]'),"
-                   "tsi.width DESC, tsi.fps DESC"; break;
-    case 5: sql += "ORDER BY tsi.port, tsi.width DESC, tsi.fps DESC"; break;
-    case 6: sql += "ORDER BY tsi.width DESC, ti.channel_id, tsi.fps DESC"; break;
-    case 7: sql += "ORDER BY tsi.height DESC, ti.channel_id, tsi.fps DESC"; break;
-    case 8: sql += "ORDER BY tsi.fps DESC, ti.channel_id, tsi.width DESC"; break;
-    case 9: sql += "ORDER BY tsi.type DESC, ti.channel_id, tsi.fps DESC"; break;
-    default: sql += "ORDER BY ti.channel_id, tsi.width DESC, tsi.fps DESC"; break;
+                   "tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
+    case 5: sql += "ORDER BY tsi.port, tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
+    case 6: sql += "ORDER BY tsi.width DESC, ti.channel_id, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
+    case 7: sql += "ORDER BY tsi.height DESC, ti.channel_id, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
+    case 8: sql += "ORDER BY tsi.fps DESC, (tsi.hlg = 1) DESC, ti.channel_id, tsi.width DESC"; break;
+    case 9: sql += "ORDER BY tsi.type DESC, ti.channel_id, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
+    default: sql += "ORDER BY ti.channel_id, tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
     }
 
     m_queryModel->setQuerySql(sql, *m_dbManager->database());
@@ -650,6 +739,7 @@ void ManagerBackend::sortBrowseTable(int column)
 
 void ManagerBackend::sortChannelTable(int column, int order)
 {
+    if (!m_tableModel) return;
     m_tableModel->setSort(column, order == 0 ? Qt::AscendingOrder : Qt::DescendingOrder);
     m_tableModel->select();
 }
@@ -667,6 +757,7 @@ void ManagerBackend::resetConfig()
         m_config->setMergeChannels(false);
         m_config->setAddLogoEnabled(false);
         m_config->setAddHdSuffix(false);
+        m_config->setExportQualities({"8K", "4K", "HD", "SD", "HLG"});
         m_config->setFccUrl("");
         m_config->setFccEnabled(false);
         m_config->setSelectedGroups(QStringList());
@@ -701,11 +792,11 @@ void ManagerBackend::refreshBrowseTable()
 {
     m_queryModel->setQuerySql(
         "SELECT ti.id, ti.channel_id, ti.name, ti.\"group\", tsi.ip, tsi.port, "
-        "tsi.width, tsi.height, tsi.fps, st.name as type, tsi.notes "
+        "tsi.width, tsi.height, tsi.fps, st.name || CASE WHEN tsi.hlg = 1 THEN '(HLG)' ELSE '' END as type, tsi.notes "
         "FROM tv_info ti "
         "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
         "JOIN source_type st ON st.id = tsi.type "
-        "ORDER BY ti.channel_id, tsi.width DESC, tsi.fps DESC",
+        "ORDER BY ti.channel_id, tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC",
         *m_dbManager->database());
 }
 
@@ -750,6 +841,7 @@ void ManagerBackend::onStreamSucceeded(const Iptv::Multimedia::StreamInfo &info,
     m_checkWidth = info.width;
     m_checkHeight = info.height;
     m_checkFps = info.fps;
+    m_checkHlg = info.hlg;
     m_checkSourceType = info.sourceType;
     m_checkName = original.value("name").toString();
     m_checkNotes = original.value("notes").toString();
@@ -758,6 +850,7 @@ void ManagerBackend::onStreamSucceeded(const Iptv::Multimedia::StreamInfo &info,
     emit checkWidthChanged();
     emit checkHeightChanged();
     emit checkFpsChanged();
+    emit checkHlgChanged();
     emit checkSourceTypeChanged();
     emit checkNameChanged();
     emit checkNotesChanged();

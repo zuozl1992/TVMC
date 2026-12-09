@@ -7,9 +7,12 @@
 #   FFmpeg::swscale
 #
 # Strategy:
-#   1. Try pkg-config (Linux, macOS with Homebrew)
-#   2. Fall back to FFMPEG_DIR cache variable (Windows)
+#   Windows: explicit FFMPEG_DIR, bundled SDK, then system prefixes.
+#   Other platforms: pkg-config, then FFMPEG_DIR/Homebrew.
 
+if(WIN32)
+    include("${CMAKE_CURRENT_LIST_DIR}/FindFFmpegWindows.cmake")
+else()
 # Try pkg-config first
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
@@ -38,9 +41,7 @@ if(AVFORMAT_FOUND AND AVCODEC_FOUND AND AVUTIL_FOUND AND SWSCALE_FOUND)
     endif()
 else()
     # Fall back to manual path
-    if(WIN32)
-        set(FFMPEG_DIR "" CACHE PATH "FFmpeg installation directory (e.g., C:/ffmpeg)")
-    elseif(APPLE)
+    if(APPLE)
         # Auto-detect Homebrew prefix
         execute_process(
             COMMAND brew --prefix ffmpeg
@@ -68,12 +69,7 @@ else()
     # Set paths
     set(FFMPEG_INCLUDE_DIRS "${FFMPEG_DIR}/include")
     
-    if(WIN32)
-        set(FFMPEG_LIBRARY_DIRS "${FFMPEG_DIR}/lib")
-        set(FFMPEG_BINARY_DIRS "${FFMPEG_DIR}/bin")
-    else()
-        set(FFMPEG_LIBRARY_DIRS "${FFMPEG_DIR}/lib")
-    endif()
+    set(FFMPEG_LIBRARY_DIRS "${FFMPEG_DIR}/lib")
     
     # Create imported targets
     foreach(_lib avformat avcodec avutil swscale)
@@ -85,12 +81,7 @@ else()
             )
             
             # Platform-specific library naming
-            if(WIN32)
-                set_target_properties(FFmpeg::${_lib} PROPERTIES
-                    IMPORTED_IMPLIB "${FFMPEG_LIBRARY_DIRS}/${_lib}.lib"
-                    IMPORTED_LOCATION "${FFMPEG_BINARY_DIRS}/${_lib}-${CMAKE_SHARED_LIBRARY_SUFFIX}"
-                )
-            elseif(APPLE)
+            if(APPLE)
                 # Homebrew may version the dylib
                 file(GLOB _lib_candidates "${FFMPEG_LIBRARY_DIRS}/lib${_lib}*.dylib")
                 if(_lib_candidates)
@@ -103,6 +94,7 @@ else()
         endif()
     endforeach()
 endif()
+endif() # Non-Windows discovery
 
 # Verify all targets exist
 foreach(_lib avformat avcodec avutil swscale)
@@ -110,5 +102,32 @@ foreach(_lib avformat avcodec avutil swscale)
         message(FATAL_ERROR "FFmpeg::${_lib} target not created")
     endif()
 endforeach()
+
+# The application is maintained against FFmpeg 9 (libavformat/codec 63,
+# libavutil 61, libswscale 10). Fail during configuration instead of letting
+# incompatible headers or a stale local FFmpeg 8 path fail later at runtime.
+include(CheckCXXSourceCompiles)
+include(CMakePushCheckState)
+cmake_push_check_state(RESET)
+set(_FFMPEG_REQUIRED_INCLUDES ${AVFORMAT_INCLUDE_DIRS} ${AVCODEC_INCLUDE_DIRS}
+    ${AVUTIL_INCLUDE_DIRS} ${SWSCALE_INCLUDE_DIRS} ${FFMPEG_INCLUDE_DIRS})
+set(CMAKE_REQUIRED_INCLUDES ${_FFMPEG_REQUIRED_INCLUDES})
+# Recheck when changing the SDK in an existing Qt Creator build directory.
+unset(TVMC_FFMPEG9_HEADERS CACHE)
+check_cxx_source_compiles("
+    #include <libavformat/version_major.h>
+    #include <libavcodec/version_major.h>
+    #include <libavutil/version.h>
+    #include <libswscale/version_major.h>
+    static_assert(LIBAVFORMAT_VERSION_MAJOR == 63, \"FFmpeg 9 libavformat required\");
+    static_assert(LIBAVCODEC_VERSION_MAJOR == 63, \"FFmpeg 9 libavcodec required\");
+    static_assert(LIBAVUTIL_VERSION_MAJOR == 61, \"FFmpeg 9 libavutil required\");
+    static_assert(LIBSWSCALE_VERSION_MAJOR == 10, \"FFmpeg 9 libswscale required\");
+    int main() { return 0; }
+" TVMC_FFMPEG9_HEADERS)
+cmake_pop_check_state()
+if(NOT TVMC_FFMPEG9_HEADERS)
+    message(FATAL_ERROR "TVMC requires FFmpeg 9 development headers (libavformat/codec 63, libavutil 61, libswscale 10)")
+endif()
 
 message(STATUS "FFmpeg targets: FFmpeg::avformat, FFmpeg::avcodec, FFmpeg::avutil, FFmpeg::swscale")

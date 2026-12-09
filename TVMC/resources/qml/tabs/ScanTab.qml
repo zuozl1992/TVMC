@@ -396,7 +396,7 @@ Item {
     Component.onCompleted: {
         //显示使用帮助
         tbLog.append(qsTr("1.对于局域网使用软路由组播转单播地址"))
-        tbLog.append(qsTr("    a.由于软路由及udpxy性能问题，超时时间建议设置为10000（10s），即不做限制，否则会报连接数量不足；"))
+        tbLog.append(qsTr("    a.HTTP组播代理的I/O超时至少为5000ms，同一代理逐个扫描；打开流和获取视频信息分别限时10秒和20秒，10000仍表示不限时。"))
         tbLog.append(qsTr("    b.并发线程数量应当根据udpxy最大连接数设置，受软路由性能限制，单纯将udpxy最大连接数修改为很大并没有意义，建议值：udpxy设置为20，软件中设置为8；"))
         tbLog.append(qsTr("    c.udpxy会在长时间多连接轮询的不定期崩溃，建议不要选择过多的地址。"))
         tbLog.append(qsTr("    d.一般同一个ip地址只会部署一个频道，可以勾选发现相同IP已有成功地址后自动跳过后续"))

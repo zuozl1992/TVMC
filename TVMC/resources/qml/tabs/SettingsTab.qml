@@ -9,6 +9,17 @@ Item {
     //监听配置变更信号，更新输入框
     Connections {
         target: backend
+        function onEpgUpdateFinished(error) {
+            if (error.length > 0) {
+                epgResultLabel.text = qsTr("EPG 更新失败：%1").arg(error)
+            } else if (backend.epgUrl.length === 0) {
+                epgResultLabel.text = qsTr("已清除 EPG 地址和缓存。请重启软件以停用节目指南。")
+            } else {
+                epgResultLabel.text = qsTr("EPG 已下载成功。请重启软件以加载新的节目指南。")
+            }
+            epgResultDialog.open()
+        }
+
         function onConfigChanged() {
             leUrlFirst.text = backend.httpUrl
             leFileUrl.text = backend.fileUrl
@@ -21,6 +32,21 @@ Item {
             cbRemoveRepeat.checked = backend.mergeChannels
             cbOutAddLogo.checked = backend.addLogoEnabled
             cbOutAddHD.checked = backend.addHdSuffix
+        }
+    }
+
+    Dialog {
+        id: epgResultDialog
+        title: qsTr("EPG 更新")
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(settingsTab.width - 24, 420)
+        modal: true
+        standardButtons: Dialog.Ok
+
+        contentItem: Label {
+            id: epgResultLabel
+            wrapMode: Text.Wrap
+            font.pixelSize: 12
         }
     }
 
@@ -71,6 +97,33 @@ Item {
                             Label { text: qsTr("FCC服务地址"); font.pixelSize: 11; Layout.preferredWidth: 70 }
                             TextField { id: leFCCUrl; Layout.fillWidth: true; font.pixelSize: 11; implicitHeight: 24; topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4; onTextChanged: backend.fccUrl = text }
                             CheckBox { id: cbUseFCC; text: qsTr("启用FCC"); font.pixelSize: 11; implicitHeight: 22; onCheckedChanged: backend.fccEnabled = checked }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Label { text: qsTr("EPG下载地址"); font.pixelSize: 11; Layout.preferredWidth: 70 }
+                            TextField {
+                                id: epgUrlField
+                                Layout.fillWidth: true
+                                font.pixelSize: 11
+                                implicitHeight: 24
+                                topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4
+                                text: backend.epgUrl
+                                placeholderText: qsTr("留空则停用 EPG")
+                                enabled: !backend.epgDownloading
+                                onAccepted: {
+                                    if (epgSaveButton.enabled)
+                                        backend.saveEpgUrl(text)
+                                }
+                            }
+                            IptvSmallButton {
+                                id: epgSaveButton
+                                text: backend.epgDownloading ? qsTr("正在下载…") : qsTr("保存 EPG")
+                                enabled: !backend.epgDownloading
+                                         && (epgUrlField.text.trim().length > 0 || backend.epgUrl.length > 0)
+                                onClicked: backend.saveEpgUrl(epgUrlField.text)
+                            }
                         }
                     }
                 }
@@ -158,7 +211,31 @@ Item {
                             }
                         }
 
-                        //导出选项 + 导出按钮（同一行，垂直居中对齐）
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Repeater {
+                                model: ["8K", "4K", "HD", "SD", "HLG"]
+
+                                CheckBox {
+                                    required property string modelData
+                                    text: modelData
+                                    font.pixelSize: 11
+                                    implicitHeight: 22
+                                    checked: backend.exportQualities.indexOf(modelData) >= 0
+                                    onToggled: {
+                                        const qualities = backend.exportQualities.filter(quality => quality !== modelData)
+                                        if (checked)
+                                            qualities.push(modelData)
+                                        backend.exportQualities = qualities
+                                    }
+                                }
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
+
+                        // 导出选项和按钮。
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignVCenter
@@ -166,27 +243,16 @@ Item {
 
                             CheckBox { id: cbRemoveRepeat; text: qsTr("合并相同频道"); font.pixelSize: 11; implicitHeight: 22; onCheckedChanged: backend.mergeChannels = checked }
                             CheckBox { id: cbOutAddLogo; text: qsTr("导出Logo"); font.pixelSize: 11; implicitHeight: 22; onCheckedChanged: backend.addLogoEnabled = checked }
-                            CheckBox { id: cbOutAddHD; text: qsTr("导出清晰度"); font.pixelSize: 11; implicitHeight: 22; onCheckedChanged: backend.addHdSuffix = checked }
-                            Label { text: qsTr("最大清晰度:"); font.pixelSize: 11 }
-                            ComboBox {
-                                id: cbMaxRes
-                                model: ["8K", "4K", "HD"]
+                            CheckBox {
+                                id: cbOutAddHD
+                                text: qsTr("导出清晰度")
                                 font.pixelSize: 11
                                 implicitHeight: 22
-                                implicitWidth: 60
-                                currentIndex: {
-                                    var res = backend.maxExportResolution
-                                    if (res === "HD") return 2
-                                    if (res === "4K") return 1
-                                    return 0
-                                }
-                                onActivated: function(index) {
-                                    backend.maxExportResolution = model[index]
-                                }
+                                onCheckedChanged: backend.addHdSuffix = checked
                             }
                             Item { Layout.fillWidth: true }
-                            IptvSmallButton { text: qsTr("导出M3U"); onClicked: saveM3uDialog.open() }
-                            IptvSmallButton { text: qsTr("导出TXT"); onClicked: saveTxtDialog.open() }
+                            IptvSmallButton { text: qsTr("导出M3U"); enabled: backend.exportQualities.length > 0; onClicked: saveM3uDialog.open() }
+                            IptvSmallButton { text: qsTr("导出TXT"); enabled: backend.exportQualities.length > 0; onClicked: saveTxtDialog.open() }
                             IptvSmallButton { text: qsTr("导出XLS"); onClicked: saveXlsDialog.open() }
                             IptvSmallButton { text: qsTr("导出CSV"); onClicked: saveCsvDialog.open() }
                         }

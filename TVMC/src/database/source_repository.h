@@ -44,7 +44,7 @@ public:
 
     /** @brief 获取检测列表
      *  @param normalType true=正常源，false=异常源
-     *  @param order      排序方式（0=按IP，1=按分辨率） */
+     *  @param order      排序方式（0=按IP，1=按频道编号、画质和HLG） */
     QJsonArray getCheckList(bool normalType, int order);
 
     /** @brief 按分组获取频道列表

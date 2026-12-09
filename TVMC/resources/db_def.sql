@@ -70,6 +70,7 @@ CREATE TABLE "tv_source_info" (
   "last_check_date" datetime NOT NULL,
   "type" int NOT NULL DEFAULT 0,
   "notes" text,
+  "hlg" int NOT NULL DEFAULT -1 CHECK ("hlg" IN (-1, 0, 1)),
   PRIMARY KEY ("id"),
   CONSTRAINT "tv_source_info_ibfk_1" FOREIGN KEY ("tv_id") REFERENCES "tv_info" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT "tv_source_info_ibfk_2" FOREIGN KEY ("type") REFERENCES "source_type" ("id") ON DELETE RESTRICT ON UPDATE RESTRICT,

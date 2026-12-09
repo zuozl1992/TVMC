@@ -21,11 +21,11 @@ Channel Scan is used for batch detection of IPTV streaming address availability.
 
 | Parameter | Description | Recommended |
 |-----------|-------------|-------------|
-| **Threads** | Concurrent scan threads | 8-16 |
-| **Timeout(ms)** | Single address probe timeout | 500-10000 |
+| **Threads** | Global concurrency limit; one channel at a time per HTTP multicast proxy | 8-16 |
+| **Timeout(ms)** | Per-I/O timeout; at least 5000ms for HTTP multicast proxies; 10000 means unlimited | 500-10000 |
 | **Auto Skip** | Skip subsequent IPs with existing success | Enabled |
 | **Add TS** | Add "待整理 TS" prefix to results | Disabled |
-| **Fine Scan** | Halve timeout on EIO errors for retry | Disabled |
+| **Fine Scan** | Increase transient failure retries from one to two | Disabled |
 
 ### Button Area
 
@@ -176,9 +176,14 @@ http://192.168.1.1:12345/udp/239.49.2.{[1-100]}:6000
 | Scenario | Recommended | Description |
 |----------|-------------|-------------|
 | LAN direct | 500-1000 | Low network latency |
-| LAN + udpxy | 1000-5000 | Need to wait for udpxy response |
+| LAN + udpxy | 5000 | Wait at least 5s; probe channels sequentially per proxy |
 | WAN | 5000-10000 | High network latency |
 | Uncertain | 10000 | No timeout limit |
+
+The I/O timeout is not a deadline for the entire probe. Unless unlimited mode is selected,
+opening the stream (including connection and format detection) has a 10s budget;
+stream information discovery then starts a separate 20s budget. Cancellation remains available.
+Video width and height must both be positive before a result counts as successful.
 
 ### Auto Skip
 
@@ -193,14 +198,15 @@ http://192.168.1.1:12345/udp/239.49.2.{[1-100]}:6000
 
 ### Fine Scan
 
-**When Enabled:**
-- On EIO errors, automatically halves timeout for retry
-- Maximum 2 retries
-- Suitable for unstable network conditions
+By default, timeouts, HTTP 5xx responses, transient I/O errors and incomplete video
+parameters are retried once. Fine Scan permits two retries. Retries wait 500ms and
+1000ms respectively and increase the I/O timeout instead of halving it.
+Permanent errors such as HTTP 404 or failed authentication are not retried.
+Cancellation interrupts both probing and retry waits.
 
-**When Disabled:**
-- Marks failures immediately on errors
-- Suitable for stable network conditions
+HTTP multicast URLs using `/udp/` or `/rtp/` share a single probe slot per scheme,
+host and port. Different proxies and direct multicast streams still share the global
+thread limit. Probe logs include the stage, error code and elapsed time per stage.
 
 ## 📊 Result Format
 

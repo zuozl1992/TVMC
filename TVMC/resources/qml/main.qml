@@ -10,8 +10,8 @@ import "dialogs"
 ApplicationWindow {
     id: root
     visible: true
-    width: 880
-    height: 650
+    width: 920
+    height: 670
     title: qsTr("TVMC - IPTV自动扫描&管理工具 V2.2.1")
     Material.theme: Material.Light
     Material.primary: "#1976D2"

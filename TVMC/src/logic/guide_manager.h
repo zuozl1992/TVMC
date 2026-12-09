@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QString>
 #include <QHash>
+#include <QUrl>
 
 namespace Iptv::Network {
 class HttpClient;
@@ -21,9 +22,14 @@ class GuideManager : public QObject
 public:
     explicit GuideManager(Network::HttpClient *httpClient, QObject *parent = nullptr);
 
-    /** @brief 初始化（下载并解析指南数据）
-     *  @param configDir 配置文件所在目录 */
-    void init(const QString &configDir);
+    void init(const QString &configDir, const QString &url);
+    static bool isDownloadUrl(const QUrl &url);
+
+    /** @brief 清除配置目录中的XML缓存和旧的压缩缓存 */
+    bool clearCache() const;
+
+    /** @brief 异步下载并保存缓存，完成后发出downloadFinished */
+    void downloadGuide(const QUrl &url);
 
     /** @brief 根据频道名称查找频道ID
      *  @param name 频道名称
@@ -33,17 +39,16 @@ public:
     /** @brief 是否已加载指南数据 */
     bool isLoaded() const;
 
-private:
-    /** @brief 下载指南数据
-     *  @param configDir 配置文件所在目录
-     *  @return 是否下载成功或已存在 */
-    bool downloadGuide(const QString &configDir);
+signals:
+    void downloadFinished(const QString &error);
 
-    /** @brief 解析指南数据
-     *  @param filePath 指南文件路径 */
-    void parseGuide(const QString &filePath);
+private:
+    bool loadCache();
+    QString saveDownload(QByteArray data) const;
+    QString cachePath() const;
 
     Network::HttpClient *m_httpClient;      ///< HTTP客户端
+    QString m_configDir;
     QHash<QString, int> m_channelIdMap;     ///< 频道名称 -> 频道ID映射
     bool m_loaded = false;                  ///< 是否已加载指南数据
 };

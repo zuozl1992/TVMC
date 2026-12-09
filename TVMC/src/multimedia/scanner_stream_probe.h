@@ -3,6 +3,8 @@
 #include "stream_info.h"
 #include <QThread>
 #include <QString>
+#include <QElapsedTimer>
+#include <atomic>
 
 namespace Iptv::Multimedia {
 
@@ -17,11 +19,15 @@ class ScannerStreamProbe : public QThread
 
 public:
     explicit ScannerStreamProbe(QObject *parent = nullptr);
+    ~ScannerStreamProbe() override;
+
+    /** @brief 可从其他线程调用，在FFmpeg中断回调中终止阻塞I/O */
+    void cancel();
 
     /** @brief 设置待探测的URL */
     void setUrl(const QString &url);
 
-    /** @brief 设置探测超时时间（毫秒） */
+    /** @brief 设置I/O超时（毫秒）；HTTP组播代理至少等待5秒，10000沿用不限时模式。 */
     void setTimeout(int ms);
 
     /** @brief 设置是否启用慢速扫描模式 */
@@ -40,8 +46,13 @@ protected:
     void run() override;
 
 private:
+    static int interruptCallback(void *opaque);
+
+    std::atomic_bool m_cancelled{false};
+    QElapsedTimer m_timer;
+    int m_phaseTimeout = 0;
     QString m_url;              ///< 待探测的URL
-    int m_timeout = 500;        ///< 超时时间（毫秒）
+    int m_timeout = 500;        ///< 单次I/O等待时间，非整个媒体信息探测的时限
     bool m_slowScan = false;    ///< 慢速扫描模式
     int m_retryCount = 2;       ///< 重试次数
 };

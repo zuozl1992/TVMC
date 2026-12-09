@@ -30,10 +30,22 @@ Item {
     }
 
     function refreshData() {
+        var page = currentPage
         channelData = backend.getChannelData()
-        currentPage = 0
         selectedRow = -1
+        sortData()
+        currentPage = Math.min(page, Math.max(0, totalPages - 1))
         listView.model = getPageData()
+    }
+
+    function saveField(channel, field, value) {
+        if (value === (channel[field] || ""))
+            return value
+        if (backend.updateChannel(channel.id, field, value)) {
+            channel[field] = value
+            return value
+        }
+        return channel[field] || ""
     }
 
     //获取列标题（支持翻译）
@@ -72,6 +84,7 @@ Item {
             case 3: va = a.city || ""; vb = b.city || ""; break;
             case 4: va = a.describe || ""; vb = b.describe || ""; break;
             case 5: va = a.notes || ""; vb = b.notes || ""; break;
+            case 6: va = a.logoName || ""; vb = b.logoName || ""; break;
             default: va = a.channelId || ""; vb = b.channelId || "";
             }
             //尝试数字排序
@@ -235,7 +248,7 @@ Item {
                                 text: modelData.channelId || ""
                                 font.pixelSize: 11
                                 background: Rectangle { color: "transparent" }
-                                onEditingFinished: backend.updateChannel(globalIndex, "channelId", text)
+                                onEditingFinished: text = editTab.saveField(modelData, "channelId", text)
                             }
 
                             TextField {
@@ -244,7 +257,7 @@ Item {
                                 text: modelData.name || ""
                                 font.pixelSize: 11
                                 background: Rectangle { color: "transparent" }
-                                onEditingFinished: backend.updateChannel(globalIndex, "name", text)
+                                onEditingFinished: text = editTab.saveField(modelData, "name", text)
                             }
 
                             TextField {
@@ -253,7 +266,7 @@ Item {
                                 text: modelData.group || ""
                                 font.pixelSize: 11
                                 background: Rectangle { color: "transparent" }
-                                onEditingFinished: backend.updateChannel(globalIndex, "group", text)
+                                onEditingFinished: text = editTab.saveField(modelData, "group", text)
                             }
 
                             TextField {
@@ -262,7 +275,7 @@ Item {
                                 text: modelData.city || ""
                                 font.pixelSize: 11
                                 background: Rectangle { color: "transparent" }
-                                onEditingFinished: backend.updateChannel(globalIndex, "city", text)
+                                onEditingFinished: text = editTab.saveField(modelData, "city", text)
                             }
 
                             TextField {
@@ -271,7 +284,7 @@ Item {
                                 text: modelData.describe || ""
                                 font.pixelSize: 11
                                 background: Rectangle { color: "transparent" }
-                                onEditingFinished: backend.updateChannel(globalIndex, "describe", text)
+                                onEditingFinished: text = editTab.saveField(modelData, "describe", text)
                             }
 
                             TextField {
@@ -280,7 +293,7 @@ Item {
                                 text: modelData.notes || ""
                                 font.pixelSize: 11
                                 background: Rectangle { color: "transparent" }
-                                onEditingFinished: backend.updateChannel(globalIndex, "notes", text)
+                                onEditingFinished: text = editTab.saveField(modelData, "notes", text)
                             }
 
                             TextField {
@@ -289,7 +302,7 @@ Item {
                                 text: modelData.logoName || ""
                                 font.pixelSize: 11
                                 background: Rectangle { color: "transparent" }
-                                onEditingFinished: backend.updateChannel(globalIndex, "logoName", text)
+                                onEditingFinished: text = editTab.saveField(modelData, "logoName", text)
                             }
                         }
                     }

@@ -4,6 +4,8 @@ cmake-build-*/
 out/
 release/
 ffmpeg/
+# Local Windows FFmpeg SDK (headers, import libraries, DLLs, and upstream docs).
+/TVMC/third_party/ffmpeg/
 .mimocode/
 
 # IDE files
@@ -54,3 +56,26 @@ qrc_*.cpp
 *.log
 logs/
 .mimocode/
+
+# Keep only the five published root entries in version control.
+/*
+!/.gitignore
+!/README.md
+!/README_EN.md
+!/TVMC/
+!/docs/
+
+# Local sync metadata and Finder custom icons, at any depth.
+.SynologyWorkingDirectory/
+Icon?
+
+# User-provided local 4K channel logo review assets.
+/TVMC/resources/logos_4k_candidates/
+
+# Vendor the QXlsx library sources and license; keep upstream examples local.
+/TVMC/third_party/qxlsx/*
+!/TVMC/third_party/qxlsx/CMakeLists.txt
+!/TVMC/third_party/qxlsx/LICENSE
+!/TVMC/third_party/qxlsx/README.md
+!/TVMC/third_party/qxlsx/TVMC-NOTES.md
+!/TVMC/third_party/qxlsx/QXlsx/

@@ -43,8 +43,14 @@ public:
     /** @brief 检查解码器是否已打开 */
     bool isOpen() const;
 
+    int lastError() const { return m_lastError; }
+    QString lastErrorStage() const { return m_lastErrorStage; }
+    qint64 openTimeMs() const { return m_openTimeMs; }
+    qint64 streamInfoTimeMs() const { return m_streamInfoTimeMs; }
+
 private:
     void freeFrameData();
+    bool fail(int code, const QString &stage);
 
     AVFormatContext *m_formatCtx = nullptr;  ///< 格式上下文
     AVCodecContext *m_codecCtx = nullptr;    ///< 编解码器上下文
@@ -54,6 +60,10 @@ private:
     int m_videoStreamIndex = -1;    ///< 视频流索引
     StreamInfo m_streamInfo;        ///< 流媒体信息
     uchar *m_frameData = nullptr;   ///< BGRA帧数据
+    int m_lastError = 0;
+    QString m_lastErrorStage;
+    qint64 m_openTimeMs = 0;
+    qint64 m_streamInfoTimeMs = 0;
 };
 
 } // namespace Iptv::Multimedia

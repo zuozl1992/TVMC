@@ -69,6 +69,30 @@ void AppConfig::setFileUrl(const QString &url)
     emit configChanged();
 }
 
+QString AppConfig::epgUrl() const
+{
+    return value(ConfigKeys::EPG_URL).toString();
+}
+
+bool AppConfig::setEpgUrl(const QString &url)
+{
+    if (!m_settings)
+        return false;
+
+    const QVariant previous = value(ConfigKeys::EPG_URL);
+    setValue(ConfigKeys::EPG_URL, url);
+    if (m_settings->status() != QSettings::NoError) {
+        if (previous.isValid())
+            m_settings->setValue(ConfigKeys::EPG_URL, previous);
+        else
+            m_settings->remove(ConfigKeys::EPG_URL);
+        return false;
+    }
+
+    emit configChanged();
+    return true;
+}
+
 QString AppConfig::groupAddress() const
 {
     return value(ConfigKeys::GROUP_URL, ConfigKeys::DEFAULT_GROUP_URL).toString();
@@ -157,14 +181,23 @@ void AppConfig::setAddHdSuffix(bool enabled)
     emit configChanged();
 }
 
-QString AppConfig::maxExportResolution() const
+QStringList AppConfig::exportQualities() const
 {
-    return value(ConfigKeys::OUT_MAX_RES, "8K").toString();
+    if (m_settings && m_settings->contains(ConfigKeys::OUT_QUALITIES)) {
+        return value(ConfigKeys::OUT_QUALITIES).toStringList();
+    }
+
+    // 旧配置按原上限选中普通清晰度，HLG 可单独开启。
+    const QString legacyMax = value(ConfigKeys::OUT_MAX_RES).toString();
+    if (legacyMax == "HD") return {"HD", "SD"};
+    if (legacyMax == "4K") return {"4K", "HD", "SD"};
+    return {"8K", "4K", "HD", "SD", "HLG"};
 }
 
-void AppConfig::setMaxExportResolution(const QString &resolution)
+void AppConfig::setExportQualities(const QStringList &qualities)
 {
-    setValue(ConfigKeys::OUT_MAX_RES, resolution);
+    if (qualities == exportQualities()) return;
+    setValue(ConfigKeys::OUT_QUALITIES, qualities);
     emit configChanged();
 }
 

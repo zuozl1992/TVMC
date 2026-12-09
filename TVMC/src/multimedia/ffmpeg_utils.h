@@ -4,6 +4,7 @@
 
 extern "C" {
 #include <libavutil/rational.h>
+#include <libavutil/pixfmt.h>
 }
 
 namespace Iptv::Multimedia {
@@ -23,10 +24,16 @@ namespace FfmpegUtils {
      *  @return 源类型ID（0=未知, 1=TS, 2=SD, 3=HD, 4=4K, 5=8K） */
     int inferSourceType(int width);
 
+    /** @brief 根据FFmpeg色彩传递特性返回HLG三态（-1=未知, 0=否, 1=是） */
+    int hlgStatus(AVColorTransferCharacteristic colorTrc);
+
     /** @brief 获取源类型的中文名称
      *  @param type 源类型ID
      *  @return 类型名称字符串 */
     QString sourceTypeName(int type);
+
+    /** @brief HTTP组播代理的连接端点；非HTTP组播地址返回空字符串。 */
+    QString httpMulticastEndpoint(const QString &url);
 }
 
 } // namespace Iptv::Multimedia

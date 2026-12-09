@@ -333,6 +333,22 @@
         <translation>帧率:</translation>
     </message>
     <message>
+        <source>HLG:</source>
+        <translation>HLG:</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>未知</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>否</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>是</translation>
+    </message>
+    <message>
         <source>检测地址:</source>
         <translation>检测地址:</translation>
     </message>
@@ -361,12 +377,44 @@
         <translation>确定删除该源？</translation>
     </message>
     <message>
-        <source>检测到分辨率或帧率与数据库不一致，是否提交更新？</source>
-        <translation>检测到分辨率或帧率与数据库不一致，是否提交更新？</translation>
+        <source>检测到HLG、分辨率或帧率与已保存数据不一致，是否保存当前检测结果？</source>
+        <translation>检测到HLG、分辨率或帧率与已保存数据不一致，是否保存当前检测结果？</translation>
     </message>
 </context>
 <context>
     <name>SettingsTab</name>
+    <message>
+        <source>EPG下载地址</source>
+        <translation>EPG下载地址</translation>
+    </message>
+    <message>
+        <source>留空则停用 EPG</source>
+        <translation>留空则停用 EPG</translation>
+    </message>
+    <message>
+        <source>正在下载…</source>
+        <translation>正在下载…</translation>
+    </message>
+    <message>
+        <source>保存 EPG</source>
+        <translation>保存 EPG</translation>
+    </message>
+    <message>
+        <source>EPG 更新</source>
+        <translation>EPG 更新</translation>
+    </message>
+    <message>
+        <source>EPG 更新失败：%1</source>
+        <translation>EPG 更新失败：%1</translation>
+    </message>
+    <message>
+        <source>已清除 EPG 地址和缓存。请重启软件以停用节目指南。</source>
+        <translation>已清除 EPG 地址和缓存。请重启软件以停用节目指南。</translation>
+    </message>
+    <message>
+        <source>EPG 已下载成功。请重启软件以加载新的节目指南。</source>
+        <translation>EPG 已下载成功。请重启软件以加载新的节目指南。</translation>
+    </message>
     <message>
         <source>服务器配置</source>
         <translation>服务器配置</translation>
@@ -422,10 +470,6 @@
     <message>
         <source>导出清晰度</source>
         <translation>导出清晰度</translation>
-    </message>
-    <message>
-        <source>最大清晰度:</source>
-        <translation>最大清晰度:</translation>
     </message>
     <message>
         <source>导出M3U</source>
@@ -615,8 +659,8 @@
         <translation>1.对于局域网使用软路由组播转单播地址</translation>
     </message>
     <message>
-        <source>    a.由于软路由及udpxy性能问题，超时时间建议设置为10000（10s），即不做限制，否则会报连接数量不足；</source>
-        <translation>    a.由于软路由及udpxy性能问题，超时时间建议设置为10000（10s），即不做限制，否则会报连接数量不足；</translation>
+        <source>    a.HTTP组播代理的I/O超时至少为5000ms，同一代理逐个扫描；打开流和获取视频信息分别限时10秒和20秒，10000仍表示不限时。</source>
+        <translation>    a.HTTP组播代理的I/O超时至少为5000ms，同一代理逐个扫描；打开流和获取视频信息分别限时10秒和20秒，10000仍表示不限时。</translation>
     </message>
     <message>
         <source>    b.并发线程数量应当根据udpxy最大连接数设置，受软路由性能限制，单纯将udpxy最大连接数修改为很大并没有意义，建议值：udpxy设置为20，软件中设置为8；</source>
@@ -664,6 +708,56 @@
     <message>
         <source>失败</source>
         <translation>失败</translation>
+    </message>
+    <message>
+        <source>正在停止扫描</source>
+        <translation>正在停止扫描</translation>
+    </message>
+    <message>
+        <source>扫描已停止</source>
+        <translation>扫描已停止</translation>
+    </message>
+    <message>
+        <source>扫描完成</source>
+        <translation>扫描完成</translation>
+    </message>
+</context>
+<context>
+    <name>Iptv::Ui::ManagerBackend</name>
+    <message>
+        <source>EPG 配置尚未初始化。</source>
+        <translation>EPG 配置尚未初始化。</translation>
+    </message>
+    <message>
+        <source>请输入有效的 HTTP 或 HTTPS 地址。</source>
+        <translation>请输入有效的 HTTP 或 HTTPS 地址。</translation>
+    </message>
+    <message>
+        <source>无法删除旧的 EPG 缓存。</source>
+        <translation>无法删除旧的 EPG 缓存。</translation>
+    </message>
+    <message>
+        <source>无法保存 EPG 地址。</source>
+        <translation>无法保存 EPG 地址。</translation>
+    </message>
+</context>
+<context>
+    <name>Iptv::Logic::GuideManager</name>
+    <message>
+        <source>无法启动 EPG 下载。</source>
+        <translation>无法启动 EPG 下载。</translation>
+    </message>
+    <message>
+        <source>无法解压 EPG 文件，请检查文件格式及 gzip 是否可用。</source>
+        <translation>无法解压 EPG 文件，请检查文件格式及 gzip 是否可用。</translation>
+    </message>
+    <message>
+        <source>下载的文件不是有效的 XMLTV 节目指南。</source>
+        <translation>下载的文件不是有效的 XMLTV 节目指南。</translation>
+    </message>
+    <message>
+        <source>无法写入 EPG 缓存。</source>
+        <translation>无法写入 EPG 缓存。</translation>
     </message>
 </context>
 </TS>

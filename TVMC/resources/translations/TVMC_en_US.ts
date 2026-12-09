@@ -333,6 +333,22 @@
         <translation>FPS:</translation>
     </message>
     <message>
+        <source>HLG:</source>
+        <translation>HLG:</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Unknown</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>No</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Yes</translation>
+    </message>
+    <message>
         <source>检测地址:</source>
         <translation>Check Address:</translation>
     </message>
@@ -361,12 +377,44 @@
         <translation>Delete this source?</translation>
     </message>
     <message>
-        <source>检测到分辨率或帧率与数据库不一致，是否提交更新？</source>
-        <translation>Resolution or FPS differs from database. Submit update?</translation>
+        <source>检测到HLG、分辨率或帧率与已保存数据不一致，是否保存当前检测结果？</source>
+        <translation>HLG, resolution, or FPS differs from saved data. Save the current check results?</translation>
     </message>
 </context>
 <context>
     <name>SettingsTab</name>
+    <message>
+        <source>EPG下载地址</source>
+        <translation>EPG URL</translation>
+    </message>
+    <message>
+        <source>留空则停用 EPG</source>
+        <translation>Leave blank to disable EPG</translation>
+    </message>
+    <message>
+        <source>正在下载…</source>
+        <translation>Downloading…</translation>
+    </message>
+    <message>
+        <source>保存 EPG</source>
+        <translation>Save EPG</translation>
+    </message>
+    <message>
+        <source>EPG 更新</source>
+        <translation>EPG Update</translation>
+    </message>
+    <message>
+        <source>EPG 更新失败：%1</source>
+        <translation>EPG update failed: %1</translation>
+    </message>
+    <message>
+        <source>已清除 EPG 地址和缓存。请重启软件以停用节目指南。</source>
+        <translation>The EPG URL and cache were cleared. Restart TVMC to disable the guide.</translation>
+    </message>
+    <message>
+        <source>EPG 已下载成功。请重启软件以加载新的节目指南。</source>
+        <translation>The EPG download succeeded. Restart TVMC to load the new guide.</translation>
+    </message>
     <message>
         <source>服务器配置</source>
         <translation>Server Config</translation>
@@ -422,10 +470,6 @@
     <message>
         <source>导出清晰度</source>
         <translation>Export Quality</translation>
-    </message>
-    <message>
-        <source>最大清晰度:</source>
-        <translation>Max Resolution:</translation>
     </message>
     <message>
         <source>导出M3U</source>
@@ -615,8 +659,8 @@
         <translation>1. For LAN using soft router multicast-to-unicast</translation>
     </message>
     <message>
-        <source>    a.由于软路由及udpxy性能问题，超时时间建议设置为10000（10s），即不做限制，否则会报连接数量不足；</source>
-        <translation>    a. Due to soft router/udpxy performance, set timeout to 10000 (10s) to avoid connection limit errors;</translation>
+        <source>    a.HTTP组播代理的I/O超时至少为5000ms，同一代理逐个扫描；打开流和获取视频信息分别限时10秒和20秒，10000仍表示不限时。</source>
+        <translation>    a. HTTP multicast proxies use at least 5000ms per I/O wait and are scanned one channel at a time per proxy. Opening and stream analysis have separate 10s and 20s budgets; 10000 still means unlimited.</translation>
     </message>
     <message>
         <source>    b.并发线程数量应当根据udpxy最大连接数设置，受软路由性能限制，单纯将udpxy最大连接数修改为很大并没有意义，建议值：udpxy设置为20，软件中设置为8；</source>
@@ -664,6 +708,56 @@
     <message>
         <source>失败</source>
         <translation>Failed</translation>
+    </message>
+    <message>
+        <source>正在停止扫描</source>
+        <translation>Stopping scan</translation>
+    </message>
+    <message>
+        <source>扫描已停止</source>
+        <translation>Scan stopped</translation>
+    </message>
+    <message>
+        <source>扫描完成</source>
+        <translation>Scan complete</translation>
+    </message>
+</context>
+<context>
+    <name>Iptv::Ui::ManagerBackend</name>
+    <message>
+        <source>EPG 配置尚未初始化。</source>
+        <translation>EPG settings have not been initialized.</translation>
+    </message>
+    <message>
+        <source>请输入有效的 HTTP 或 HTTPS 地址。</source>
+        <translation>Enter a valid HTTP or HTTPS URL.</translation>
+    </message>
+    <message>
+        <source>无法删除旧的 EPG 缓存。</source>
+        <translation>Could not delete the old EPG cache.</translation>
+    </message>
+    <message>
+        <source>无法保存 EPG 地址。</source>
+        <translation>Could not save the EPG URL.</translation>
+    </message>
+</context>
+<context>
+    <name>Iptv::Logic::GuideManager</name>
+    <message>
+        <source>无法启动 EPG 下载。</source>
+        <translation>Could not start the EPG download.</translation>
+    </message>
+    <message>
+        <source>无法解压 EPG 文件，请检查文件格式及 gzip 是否可用。</source>
+        <translation>Could not decompress the EPG file. Check its format and whether gzip is available.</translation>
+    </message>
+    <message>
+        <source>下载的文件不是有效的 XMLTV 节目指南。</source>
+        <translation>The downloaded file is not a valid XMLTV guide.</translation>
+    </message>
+    <message>
+        <source>无法写入 EPG 缓存。</source>
+        <translation>Could not write the EPG cache.</translation>
     </message>
 </context>
 </TS>

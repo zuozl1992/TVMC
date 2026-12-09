@@ -12,6 +12,8 @@
 #include <QJsonObject>
 #include <QDebug>
 #include <QRegularExpression>
+#include <QRegularExpressionMatch>
+#include <QStringList>
 
 namespace Iptv::Logic {
 
@@ -46,7 +48,7 @@ int ChannelService::addChannel(const QString &name)
     return m_channelRepo->findIdByName(name);
 }
 
-int ChannelService::getOrCreateChannel(const QString &name)
+int ChannelService::getOrCreateChannel(const QString &name, const QString &group)
 {
     int id = m_channelRepo->findIdByName(name);
     if (id < 0) {
@@ -60,6 +62,13 @@ int ChannelService::getOrCreateChannel(const QString &name)
                 m_channelRepo->updateChannel(id, channel);
                 qInfo() << "Channel ID synced from guide:" << name << "->" << guideId;
             }
+        }
+    }
+    if (id >= 0 && !group.isEmpty()) {
+        const Database::TvChannel channel = m_channelRepo->findById(id);
+        if (channel.group.isEmpty()
+            && !m_channelRepo->updateField(id, "group", group)) {
+            return -1;
         }
     }
     return id;
@@ -166,40 +175,25 @@ int ChannelService::importFromMc(const QString &filePath)
         QString ip = url.mid(start, end - start);
         int port = url.mid(end + 1).toInt();
         
-        //解析名称部分："名称 类型 分辨率(帧率)"
-        QStringList nameParts = namePart.split(" ");
-        if (nameParts.length() != 3) {
+        //兼容带名称的MC记录和扫描器默认输出的“分辨率(帧率),URL”。
+        static const QRegularExpression recordPattern(
+            R"(^(?:(.+)\s+(TS|SD|HD|4K|8K)\s+)?(\d+)x(\d+)\((\d+)\)$)",
+            QRegularExpression::CaseInsensitiveOption);
+        const auto match = recordPattern.match(namePart);
+        if (!match.hasMatch()) {
             errCount++;
             continue;
         }
-        
-        QString name = nameParts.at(0);
-        QString typeStr = nameParts.at(1);
-        QString resFpsStr = nameParts.at(2);
-        
-        //解析类型
-        int type = typeStr == "SD" ? 1 : typeStr == "HD" ? 2 : typeStr == "4K" ? 3 : typeStr == "8K" ? 4 : 0;
-        
-        //解析分辨率和帧率："1920x1080(25)"
-        QStringList resFpsParts = resFpsStr.split("(");
-        if (resFpsParts.length() != 2) {
-            errCount++;
-            continue;
-        }
-        
-        QString resPart = resFpsParts.at(0);
-        QString fpsStr = resFpsParts.at(1).split(")").at(0);
-        
-        QStringList resParts = resPart.split("x");
-        if (resParts.length() != 2) {
-            errCount++;
-            continue;
-        }
-        
-        int width = resParts.at(0).toInt();
-        int height = resParts.at(1).toInt();
-        int fps = fpsStr.toInt();
-        
+        QString name = match.captured(1).trimmed();
+        if (name.isEmpty())
+            name = QStringLiteral("待整理");
+        const QString typeStr = match.captured(2).toUpper();
+        const int type = typeStr == "SD" ? 1 : typeStr == "HD" ? 2
+                         : typeStr == "4K" ? 3 : typeStr == "8K" ? 4 : 0;
+        const int width = match.captured(3).toInt();
+        const int height = match.captured(4).toInt();
+        const int fps = match.captured(5).toInt();
+
         //获取或创建频道（清理名称中的分辨率后缀）
         QString channelName = cleanChannelName(name);
         int channelId = getOrCreateChannel(channelName);
@@ -260,6 +254,8 @@ int ChannelService::importFromM3u(const QString &filePath)
         
         //解析EXTINF行
         if (line.startsWith("#EXTINF:")) {
+            currentName.clear();
+            currentGroup.clear();
             //提取group-title
             QRegularExpression groupRe("group-title=\"([^\"]+)\"");
             QRegularExpressionMatch groupMatch = groupRe.match(line);
@@ -311,7 +307,7 @@ int ChannelService::importFromM3u(const QString &filePath)
         
         //获取或创建频道（清理名称中的分辨率后缀）
         QString channelName = cleanChannelName(currentName);
-        int channelId = getOrCreateChannel(channelName);
+        int channelId = getOrCreateChannel(channelName, currentGroup);
         if (channelId < 0) {
             qWarning() << "Failed to create channel:" << channelName;
             errCount++;
@@ -407,7 +403,7 @@ int ChannelService::importFromTxt(const QString &filePath)
         
         //获取或创建频道（清理名称中的分辨率后缀）
         QString channelName = cleanChannelName(namePart);
-        int channelId = getOrCreateChannel(channelName);
+        int channelId = getOrCreateChannel(channelName, currentGroup);
         if (channelId < 0) {
             qWarning() << "Failed to create channel:" << channelName;
             errCount++;

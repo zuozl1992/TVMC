@@ -37,6 +37,9 @@ public:
     /** @brief 更新频道信息 */
     bool updateChannel(int id, const TvChannel &channel);
 
+    /** @brief 按数据库主键更新可编辑字段，不依赖界面排序或行号 */
+    bool updateField(int id, const QString &field, const QString &value);
+
     /** @brief 删除频道 */
     bool deleteChannel(int id);
 

@@ -56,6 +56,8 @@ class ManagerBackend : public QObject
     //配置属性
     Q_PROPERTY(QString httpUrl READ httpUrl WRITE setHttpUrl NOTIFY configChanged)
     Q_PROPERTY(QString fileUrl READ fileUrl WRITE setFileUrl NOTIFY configChanged)
+    Q_PROPERTY(QString epgUrl READ epgUrl NOTIFY epgUrlChanged)
+    Q_PROPERTY(bool epgDownloading READ epgDownloading NOTIFY epgDownloadingChanged)
     Q_PROPERTY(QString groupAddress READ groupAddress WRITE setGroupAddress NOTIFY configChanged)
     Q_PROPERTY(QString groupPort READ groupPort WRITE setGroupPort NOTIFY configChanged)
     Q_PROPERTY(int urlTypeIndex READ urlTypeIndex WRITE setUrlTypeIndex NOTIFY configChanged)
@@ -63,7 +65,7 @@ class ManagerBackend : public QObject
     Q_PROPERTY(bool mergeChannels READ mergeChannels WRITE setMergeChannels NOTIFY configChanged)
     Q_PROPERTY(bool addLogoEnabled READ addLogoEnabled WRITE setAddLogoEnabled NOTIFY configChanged)
     Q_PROPERTY(bool addHdSuffix READ addHdSuffix WRITE setAddHdSuffix NOTIFY configChanged)
-    Q_PROPERTY(QString maxExportResolution READ maxExportResolution WRITE setMaxExportResolution NOTIFY configChanged)
+    Q_PROPERTY(QStringList exportQualities READ exportQualities WRITE setExportQualities NOTIFY configChanged)
     Q_PROPERTY(QString fccUrl READ fccUrl WRITE setFccUrl NOTIFY configChanged)
     Q_PROPERTY(bool fccEnabled READ fccEnabled WRITE setFccEnabled NOTIFY configChanged)
     Q_PROPERTY(QStringList selectedGroups READ selectedGroups WRITE setSelectedGroups NOTIFY configChanged)
@@ -85,11 +87,13 @@ class ManagerBackend : public QObject
     Q_PROPERTY(int checkWidth READ checkWidth NOTIFY checkWidthChanged)
     Q_PROPERTY(int checkHeight READ checkHeight NOTIFY checkHeightChanged)
     Q_PROPERTY(int checkFps READ checkFps NOTIFY checkFpsChanged)
+    Q_PROPERTY(int checkHlg READ checkHlg WRITE setCheckHlg NOTIFY checkHlgChanged)
     Q_PROPERTY(int checkSourceType READ checkSourceType WRITE setCheckSourceType NOTIFY checkSourceTypeChanged)
     Q_PROPERTY(QString checkNotes READ checkNotes WRITE setCheckNotes NOTIFY checkNotesChanged)
     Q_PROPERTY(int dbWidth READ dbWidth NOTIFY dbWidthChanged)
     Q_PROPERTY(int dbHeight READ dbHeight NOTIFY dbHeightChanged)
     Q_PROPERTY(int dbFps READ dbFps NOTIFY dbFpsChanged)
+    Q_PROPERTY(int dbHlg READ dbHlg NOTIFY dbHlgChanged)
     Q_PROPERTY(bool valuesChanged READ valuesChanged NOTIFY valuesChangedSignal)
     Q_PROPERTY(CheckListModel* checkListModel READ checkListModel CONSTANT)
     Q_PROPERTY(QPixmap logoPixmap READ logoPixmap NOTIFY logoPixmapChanged)
@@ -108,6 +112,9 @@ public:
     void setHttpUrl(const QString &url);
     QString fileUrl() const;
     void setFileUrl(const QString &url);
+    QString epgUrl() const;
+    bool epgDownloading() const;
+    Q_INVOKABLE void saveEpgUrl(const QString &url);
     QString groupAddress() const;
     void setGroupAddress(const QString &addr);
     QString groupPort() const;
@@ -121,9 +128,9 @@ public:
     bool addLogoEnabled() const;
     void setAddLogoEnabled(bool enabled);
     bool addHdSuffix() const;
-    QString maxExportResolution() const;
-    void setMaxExportResolution(const QString &resolution);
     void setAddHdSuffix(bool enabled);
+    QStringList exportQualities() const;
+    void setExportQualities(const QStringList &qualities);
     QString fccUrl() const;
     void setFccUrl(const QString &url);
     bool fccEnabled() const;
@@ -147,6 +154,8 @@ public:
     int checkWidth() const;
     int checkHeight() const;
     int checkFps() const;
+    int checkHlg() const;
+    void setCheckHlg(int hlg);
     int checkSourceType() const;
     void setCheckSourceType(int type);
     QString checkNotes() const;
@@ -154,6 +163,7 @@ public:
     int dbWidth() const;
     int dbHeight() const;
     int dbFps() const;
+    int dbHlg() const;
     bool valuesChanged() const;
     CheckListModel* checkListModel() const;
     QPixmap logoPixmap() const;
@@ -181,7 +191,7 @@ public:
     Q_INVOKABLE void removeCheck();
 
     //频道编辑
-    Q_INVOKABLE bool updateChannel(int row, const QString &field, const QString &value);
+    Q_INVOKABLE bool updateChannel(int id, const QString &field, const QString &value);
 
     //频道检查
     Q_INVOKABLE bool channelExists(const QString &name);
@@ -223,11 +233,13 @@ signals:
     void checkWidthChanged();
     void checkHeightChanged();
     void checkFpsChanged();
+    void checkHlgChanged();
     void checkSourceTypeChanged();
     void checkNotesChanged();
     void dbWidthChanged();
     void dbHeightChanged();
     void dbFpsChanged();
+    void dbHlgChanged();
     void valuesChangedSignal();
     void logoPixmapChanged();
     void framePixmapChanged();
@@ -236,6 +248,9 @@ signals:
     void browseDataChanged();
     void channelDataChanged();
     void configChanged();
+    void epgUrlChanged();
+    void epgDownloadingChanged();
+    void epgUpdateFinished(const QString &error);
     void importFilePathChanged();
     void requestReconfigure();
     void streamCheckFailed(const QString &error);
@@ -264,6 +279,7 @@ private:
     Iptv::Logic::ChannelService *m_channelService = nullptr;
     Iptv::Logic::CheckService *m_checkService = nullptr;
     Iptv::Logic::GuideManager *m_guideManager = nullptr;
+    bool m_epgDownloading = false;
 
     //模型
     Database::SqlQueryModelQml *m_queryModel = nullptr;
@@ -286,9 +302,11 @@ private:
     int m_checkWidth = 0;
     int m_checkHeight = 0;
     int m_checkFps = 0;
+    int m_checkHlg = -1;
     int m_dbWidth = 0;
     int m_dbHeight = 0;
     int m_dbFps = 0;
+    int m_dbHlg = -1;
     int m_checkProgress = 0;
     QPixmap m_logoPixmap;
     QPixmap m_framePixmap;

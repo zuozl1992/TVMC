@@ -46,12 +46,17 @@ bool M3uExporter::exportToFile(const QString &path, const QJsonArray &channelLis
         //构建显示名称（可选添加高清后缀）
         QString displayName = name;
         if (opts.addHdSuffix) {
+            const bool hlg = ch.value("hlg").toInt() == 1;
             QString typeName;
             switch (type) {
+            case 1:
+                if (hlg) typeName = " SD";
+                break;
             case 2: typeName = " HD"; break;
             case 3: typeName = " 4K"; break;
             case 4: typeName = " 8K"; break;
             }
+            if (hlg && !typeName.isEmpty()) typeName += "(HLG)";
             displayName += typeName;
         }
         

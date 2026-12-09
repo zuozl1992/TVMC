@@ -9,6 +9,7 @@ constexpr const char* HTTP_URL = "set/http_url";
 constexpr const char* FILE_URL = "set/file_url";
 constexpr const char* FCC_URL = "set/fcc_url";
 constexpr const char* FCC_USE = "set/fcc_use";
+constexpr const char* EPG_URL = "set/epg_url";
 
 // ==================== Manager: 组播/扫描设置 ====================
 constexpr const char* GROUP_URL = "set/group_url";
@@ -22,7 +23,8 @@ constexpr const char* TV_GROUP_SELECT = "set/tv_group_select";
 constexpr const char* TV_MERGE = "set/tv_merge";
 constexpr const char* OUT_ADD_LOGO = "set/out_add_logo";
 constexpr const char* OUT_ADD_HD = "set/out_add_hd";
-constexpr const char* OUT_MAX_RES = "set/out_max_res";      ///< 导出最大清晰度
+constexpr const char* OUT_QUALITIES = "set/out_qualities";
+constexpr const char* OUT_MAX_RES = "set/out_max_res";      ///< 兼容旧版导出设置
 
 // ==================== Manager: 默认值 ====================
 constexpr const char* DEFAULT_HTTP_URL = "http://192.168.1.1:12345";
