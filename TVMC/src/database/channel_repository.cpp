@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "channel_repository.h"
 #include <QSqlQuery>
 #include <QSqlError>
@@ -196,11 +197,11 @@ QSqlQueryModel *ChannelRepository::createTableModel(QObject *parent)
     
     //设置中文列标题
     model->setHeaderData(0, Qt::Horizontal, "ID");
-    model->setHeaderData(1, Qt::Horizontal, "频道");
-    model->setHeaderData(2, Qt::Horizontal, "分组");
-    model->setHeaderData(3, Qt::Horizontal, "城市");
-    model->setHeaderData(4, Qt::Horizontal, "描述");
-    model->setHeaderData(5, Qt::Horizontal, "备注");
+    model->setHeaderData(1, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "频道"));
+    model->setHeaderData(2, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "分组"));
+    model->setHeaderData(3, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "城市"));
+    model->setHeaderData(4, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "描述"));
+    model->setHeaderData(5, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "备注"));
     model->setHeaderData(6, Qt::Horizontal, "Logo");
     
     return model;

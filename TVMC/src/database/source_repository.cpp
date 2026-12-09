@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "source_repository.h"
 #include <QSqlQuery>
 #include <QSqlError>
@@ -280,16 +281,16 @@ QSqlQueryModel *SourceRepository::createJoinedTableModel(QObject *parent)
     
     //设置中文列标题
     model->setHeaderData(0, Qt::Horizontal, "ID");
-    model->setHeaderData(1, Qt::Horizontal, "频道ID");
-    model->setHeaderData(2, Qt::Horizontal, "频道");
-    model->setHeaderData(3, Qt::Horizontal, "分组");
-    model->setHeaderData(4, Qt::Horizontal, "地址");
-    model->setHeaderData(5, Qt::Horizontal, "端口");
-    model->setHeaderData(6, Qt::Horizontal, "宽");
-    model->setHeaderData(7, Qt::Horizontal, "高");
+    model->setHeaderData(1, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "频道ID"));
+    model->setHeaderData(2, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "频道"));
+    model->setHeaderData(3, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "分组"));
+    model->setHeaderData(4, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "地址"));
+    model->setHeaderData(5, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "端口"));
+    model->setHeaderData(6, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "宽"));
+    model->setHeaderData(7, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "高"));
     model->setHeaderData(8, Qt::Horizontal, "FPS");
-    model->setHeaderData(9, Qt::Horizontal, "类型");
-    model->setHeaderData(10, Qt::Horizontal, "备注");
+    model->setHeaderData(9, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "类型"));
+    model->setHeaderData(10, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "备注"));
     
     return model;
 }

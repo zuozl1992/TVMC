@@ -200,10 +200,21 @@ Item {
 
                             Repeater {
                                 id: groupRepeater
-                                model: [qsTr("央视"), qsTr("卫视"), qsTr("付费"), qsTr("教育"), qsTr("地方"), qsTr("国际"), qsTr("购物"), qsTr("广播"), qsTr("临时"), qsTr("测试")]
+                                model: [
+                                    { value: "央视", label: qsTr("央视") },
+                                    { value: "卫视", label: qsTr("卫视") },
+                                    { value: "付费", label: qsTr("付费") },
+                                    { value: "教育", label: qsTr("教育") },
+                                    { value: "地方", label: qsTr("地方") },
+                                    { value: "国际", label: qsTr("国际") },
+                                    { value: "购物", label: qsTr("购物") },
+                                    { value: "广播", label: qsTr("广播") },
+                                    { value: "临时", label: qsTr("临时") },
+                                    { value: "测试", label: qsTr("测试") }
+                                ]
 
                                 CheckBox {
-                                    text: modelData
+                                    text: modelData.label
                                     font.pixelSize: 11
                                     implicitHeight: 22
                                     property bool initialized: false
@@ -213,22 +224,22 @@ Item {
                                         target: backend
                                         function onConfigChanged() {
                                             if (initialized) {
-                                                checked = backend.selectedGroups.indexOf(modelData) >= 0
+                                                checked = backend.selectedGroups.indexOf(modelData.value) >= 0
                                             }
                                         }
                                     }
 
                                     Component.onCompleted: {
-                                        checked = backend.selectedGroups.indexOf(modelData) >= 0
+                                        checked = backend.selectedGroups.indexOf(modelData.value) >= 0
                                         initialized = true
                                     }
 
                                     onCheckedChanged: {
                                         if (!initialized) return
                                         var groups = backend.selectedGroups.slice()
-                                        var idx = groups.indexOf(modelData)
+                                        var idx = groups.indexOf(modelData.value)
                                         if (checked && idx < 0) {
-                                            groups.push(modelData)
+                                            groups.push(modelData.value)
                                         } else if (!checked && idx >= 0) {
                                             groups.splice(idx, 1)
                                         }
@@ -243,6 +254,7 @@ Item {
                             spacing: 6
 
                             Repeater {
+                                id: qualityRepeater
                                 model: ["8K", "4K", "HD", "SD", "HLG"]
 
                                 CheckBox {

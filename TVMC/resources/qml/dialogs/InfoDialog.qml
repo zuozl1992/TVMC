@@ -21,7 +21,7 @@ Dialog {
             readOnly: true
             wrapMode: TextArea.Wrap
             font.pixelSize: 12
-            text: "IPTV管理 v2.0 使用说明\n" +
+            text: qsTr("IPTV管理 v2.0 使用说明\n" +
                   "========================\n\n" +
                   "【频道源浏览】\n" +
                   "查看所有频道和信号源信息。\n" +
@@ -61,7 +61,7 @@ Dialog {
                   "【导入文件格式说明】\n" +
                   "- .mc格式：频道名 类型 分辨率(帧率),http://server/udp/IP:端口\n" +
                   "- .m3u格式：标准M3U播放列表（支持group-title分组）\n" +
-                  "- .txt格式：GroupName,#genre#\\nChannelName,URL\n\n" +
+                  "- .txt格式：GroupName,#genre#%1ChannelName,URL\n\n" +
                   "【地址模板语法】\n" +
                   "- 零散值：1#3 表示 1和3\n" +
                   "- 范围值：[8-10] 表示 8、9、10\n" +
@@ -72,7 +72,7 @@ Dialog {
                   "- 打开扫描软件：启动IPTVScanner\n" +
                   "- 说明：显示本帮助\n" +
                   "- 配置路径：重新选择配置和数据库文件\n" +
-                  "- 修复：恢复出厂设置（删除所有数据）"
+                  "- 修复：恢复出厂设置（删除所有数据）").arg("\\n")
         }
     }
 }

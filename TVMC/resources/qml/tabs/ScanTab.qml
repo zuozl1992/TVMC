@@ -83,7 +83,7 @@ Item {
     FileDialog {
         id: saveFileDialog
         title: qsTr("保存文件")
-        nameFilters: ["mc文件(*.mc)"]
+        nameFilters: [qsTr("mc文件(*.mc)")]
         fileMode: FileDialog.SaveFile
         onAccepted: {
             scannerBackend.saveResults(filePaths.toLocalFile(selectedFile))
@@ -94,7 +94,7 @@ Item {
     FileDialog {
         id: openFileDialog
         title: qsTr("选择文件")
-        nameFilters: ["model file(*.txt)"]
+        nameFilters: [qsTr("model file(*.txt)")]
         onAccepted: {
             var path = filePaths.toLocalFile(selectedFile)
             scannerBackend.filePath = path

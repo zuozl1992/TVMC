@@ -20,6 +20,9 @@ add_test(NAME logging COMMAND test_logging)
 
 add_executable(test_file_dialogs test_file_dialogs.cpp)
 target_link_libraries(test_file_dialogs PRIVATE Qt::Test iptv_ui)
+add_dependencies(test_file_dialogs TVMC_lrelease)
+target_compile_definitions(test_file_dialogs PRIVATE
+    TVMC_TEST_TRANSLATION_DIR="${CMAKE_BINARY_DIR}")
 add_test(NAME file_dialogs COMMAND test_file_dialogs)
 set_tests_properties(file_dialogs PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
@@ -31,6 +34,11 @@ if(WIN32)
 endif()
 
 find_package(Python3 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME translations
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_translations.py
+            --lupdate $<TARGET_FILE:Qt6::lupdate>)
+endif()
 if(Python3_Interpreter_FOUND AND NOT WIN32)
     # Uses the host compiler to exercise Windows discovery, not Windows linking.
     add_test(NAME windows_ffmpeg_configuration

@@ -123,7 +123,7 @@ ApplicationWindow {
                 readOnly: true
                 wrapMode: TextArea.Wrap
                 font.pixelSize: 12
-                text: "TVMC v2.3 使用说明\n" +
+                text: qsTr("TVMC v2.3 使用说明\n" +
                       "========================\n\n" +
                       "【频道源浏览】\n" +
                       "查看所有频道和信号源信息。\n" +
@@ -170,7 +170,7 @@ ApplicationWindow {
                       "【导入文件格式说明】\n" +
                       "- .mc格式：频道名 类型 分辨率(帧率),http://server/udp/IP:端口\n" +
                       "- .m3u格式：标准M3U播放列表（支持group-title分组）\n" +
-                      "- .txt格式：GroupName,#genre#\\nChannelName,URL\n\n" +
+                      "- .txt格式：GroupName,#genre#%1ChannelName,URL\n\n" +
                       "【地址模板语法】\n" +
                       "- 零散值：1#3 表示 1和3\n" +
                       "- 范围值：[8-10] 表示 8、9、10\n" +
@@ -180,7 +180,7 @@ ApplicationWindow {
                       "- 导出：导出Excel/CSV格式\n" +
                       "- 说明：显示本帮助\n" +
                       "- 配置路径：重新选择配置和数据库文件\n" +
-                      "- 修复：恢复出厂设置（删除所有数据）"
+                      "- 修复：恢复出厂设置（删除所有数据）").arg("\\n")
             }
         }
     }
@@ -189,7 +189,7 @@ ApplicationWindow {
     FileDialog {
         id: importFileDialog
         title: qsTr("选择文件")
-        nameFilters: ["所有支持格式(*.mc *.m3u *.txt)", "MC文件(*.mc)", "M3U文件(*.m3u)", "TXT文件(*.txt)"]
+        nameFilters: [qsTr("所有支持格式(*.mc *.m3u *.txt)"), qsTr("MC文件(*.mc)"), qsTr("M3U文件(*.m3u)"), qsTr("TXT文件(*.txt)")]
         onAccepted: {
             var path = filePaths.toLocalFile(selectedFile)
             backend.importFilePath = path
@@ -224,7 +224,7 @@ ApplicationWindow {
     FileDialog {
         id: saveScanFileDialog
         title: qsTr("保存扫描文件")
-        nameFilters: ["文本文件(*.txt)"]
+        nameFilters: [qsTr("文本文件(*.txt)")]
         fileMode: FileDialog.SaveFile
         onAccepted: {
             var filePath = filePaths.toLocalFile(selectedFile)
@@ -242,7 +242,7 @@ ApplicationWindow {
     FileDialog {
         id: saveM3uDialog
         title: qsTr("保存M3U文件")
-        nameFilters: ["m3u(*.m3u)"]
+        nameFilters: [qsTr("m3u(*.m3u)")]
         fileMode: FileDialog.SaveFile
         onAccepted: {
             backend.exportM3u(filePaths.toLocalFile(selectedFile))
@@ -254,7 +254,7 @@ ApplicationWindow {
     FileDialog {
         id: saveTxtDialog
         title: qsTr("保存TXT文件")
-        nameFilters: ["txt(*.txt)"]
+        nameFilters: [qsTr("txt(*.txt)")]
         fileMode: FileDialog.SaveFile
         onAccepted: {
             backend.exportTxt(filePaths.toLocalFile(selectedFile))
@@ -284,7 +284,7 @@ ApplicationWindow {
     FileDialog {
         id: saveXlsDialog
         title: qsTr("导出XLS")
-        nameFilters: ["Excel(*.xlsx)"]
+        nameFilters: [qsTr("Excel(*.xlsx)")]
         fileMode: FileDialog.SaveFile
         onAccepted: {
             backend.exportExcel(filePaths.toLocalFile(selectedFile))
@@ -296,7 +296,7 @@ ApplicationWindow {
     FileDialog {
         id: saveCsvDialog
         title: qsTr("导出CSV")
-        nameFilters: ["CSV(*.csv)"]
+        nameFilters: [qsTr("CSV(*.csv)")]
         fileMode: FileDialog.SaveFile
         onAccepted: {
             backend.exportExcel(filePaths.toLocalFile(selectedFile))

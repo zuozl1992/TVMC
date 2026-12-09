@@ -139,6 +139,160 @@
         <source>TVMC 使用说明</source>
         <translation>TVMC Help</translation>
     </message>
+    <message>
+        <source>TVMC v2.3 使用说明
+========================
+
+【频道源浏览】
+查看所有频道和信号源信息。
+- 表格显示频道ID、名称、分组、IP地址、端口、分辨率、帧率、类型等信息
+- 点击表头可按该列排序（升序/降序切换）
+- 支持分页浏览，每页50条记录
+- 右上角刷新按钮可手动刷新数据
+
+【频道编辑】
+编辑频道信息，修改即时保存到数据库。
+- 双击单元格可编辑内容（频道ID、名称、分组、城市、描述、备注、LOGO）
+- 编辑后按回车或点击其他位置自动保存
+- 支持分页浏览和点击表头排序
+
+【频道源检查】
+检测信号源质量，查看视频画面。
+- 点击「启动检查」加载检测列表
+- 选择检测模式：正式频道/测试频道
+- 选择排序方式：按IP排序/按ID排序
+- 下拉框选择要检测的频道
+- 左侧显示视频预览画面（16:9比例）
+- 右侧显示检测信息（台标、名称、备注、类型、分辨率、帧率）
+- 检测值与数据库不一致时显示红色
+- 点击「修改」提交检测结果，不存在的频道会提示创建
+- 点击「上一个」/「下一个」切换频道，值有变化时会提示是否保存
+
+【配置】
+管理服务器地址和导出设置。
+- 单播服务地址：流媒体服务器地址（如 http://192.168.1.1:12345）
+- Logo服务地址：台标图片服务器地址
+- FCC服务地址：FCC服务器地址
+- 组播地址模板：支持花括号范围表达式（如 239.49.{0#1#2}）
+- 端口：支持#分隔的多端口（如 6000#8000#8008）
+- 协议：选择udp或rtp
+- 导出选项：合并相同频道、导出Logo、导出清晰度
+- 频道分组：选择要导出的频道分组
+- 导入频道文件：支持.mc/.m3u/.txt三种格式
+- 导出播放文件：导出M3U/TXT格式
+- 生成扫描文件：生成用于扫描的配置
+
+【扫描】
+批量扫描IPTV流媒体地址。
+- 输入URL模板或选择文件
+- 设置线程数、超时时间等参数
+- 点击开始进行批量扫描
+- 实时显示扫描进度和结果
+- 支持自动跳过已有成功IP
+
+【导入文件格式说明】
+- .mc格式：频道名 类型 分辨率(帧率),http://server/udp/IP:端口
+- .m3u格式：标准M3U播放列表（支持group-title分组）
+- .txt格式：GroupName,#genre#%1ChannelName,URL
+
+【地址模板语法】
+- 零散值：1#3 表示 1和3
+- 范围值：[8-10] 表示 8、9、10
+- 混合使用：1#3#[5-7] 表示 1、3、5、6、7
+- 最多支持3层花括号嵌套
+
+【底部工具栏】
+- 导出：导出Excel/CSV格式
+- 说明：显示本帮助
+- 配置路径：重新选择配置和数据库文件
+- 修复：恢复出厂设置（删除所有数据）</source>
+        <translation>TVMC v2.3 User Guide
+========================
+
+[Channel Browse]
+View all channels and their sources.
+- The table shows channel ID, name, group, IP, port, resolution, FPS, type, and other details.
+- Click a column header to sort; click again to reverse the order.
+- Browse records in pages of 50.
+- Click Refresh at the top right to reload the data.
+
+[Channel Edit]
+Edit channel information; changes are saved to the database immediately.
+- Double-click a cell to edit the channel ID, name, group, city, description, notes, or logo.
+- Press Enter or click elsewhere to save.
+- Paging and sorting by column header are supported.
+
+[Channel Check]
+Check source quality and preview the video.
+- Click Start Check to load the channel list.
+- Choose Normal or Test channels.
+- Choose By IP or By ID.
+- Select a channel from the drop-down list.
+- The left panel shows a 16:9 video preview.
+- The right panel shows the logo, name, notes, type, resolution, and FPS.
+- Values that differ from saved data appear in red.
+- Click Submit to save the results. You will be asked to create channels that do not exist.
+- Use Previous or Next to switch channels. You will be asked to save changed values.
+
+[Settings]
+Manage server URLs and export settings.
+- Unicast URL: the streaming server URL (e.g. http://192.168.1.1:12345).
+- Logo URL: the channel logo server URL.
+- FCC URL: the FCC server address.
+- Multicast template: supports range expressions in braces (e.g. 239.49.{0#1#2}).
+- Port: supports multiple ports separated by # (e.g. 6000#8000#8008).
+- Protocol: choose udp or rtp.
+- Export options: Merge Channels, Export Logo, and Export Quality.
+- Channel groups: select the groups to export.
+- Import channel files: supports .mc, .m3u, and .txt.
+- Export playlists in M3U or TXT format.
+- Generate Scan File: create a scan configuration.
+
+[Channel Scan]
+Scan IPTV streaming URLs in batches.
+- Enter a URL template or select a file.
+- Set the thread count, timeout, and other parameters.
+- Click Start to begin scanning.
+- View progress and results in real time.
+- Auto Skip can skip IPs that already have a successful result.
+
+[Import File Formats]
+- .mc: ChannelName Type WidthxHeight(FPS),http://server/udp/IP:Port
+- .m3u: standard M3U playlists with group-title support.
+- .txt: GroupName,#genre#%1ChannelName,URL
+
+[Address Template Syntax]
+- Individual values: 1#3 means 1 and 3.
+- Ranges: [8-10] means 8, 9, and 10.
+- Mixed values: 1#3#[5-7] means 1, 3, 5, 6, and 7.
+- Up to 3 levels of nested braces are supported.
+
+[Bottom Toolbar]
+- Export: export Excel or CSV files.
+- Help: show this guide.
+- Reconfigure: select the configuration and database files again.
+- Reset: restore factory settings and delete all data.</translation>
+    </message>
+    <message>
+        <source>文本文件(*.txt)</source>
+        <translation>Text Files (*.txt)</translation>
+    </message>
+    <message>
+        <source>m3u(*.m3u)</source>
+        <translation>M3U Files (*.m3u)</translation>
+    </message>
+    <message>
+        <source>txt(*.txt)</source>
+        <translation>Text Files (*.txt)</translation>
+    </message>
+    <message>
+        <source>Excel(*.xlsx)</source>
+        <translation>Excel Workbooks (*.xlsx)</translation>
+    </message>
+    <message>
+        <source>CSV(*.csv)</source>
+        <translation>CSV Files (*.csv)</translation>
+    </message>
 </context>
 <context>
     <name>BrowseTab</name>
@@ -380,6 +534,30 @@
         <source>检测到HLG、分辨率或帧率与已保存数据不一致，是否保存当前检测结果？</source>
         <translation>HLG, resolution, or FPS differs from saved data. Save the current check results?</translation>
     </message>
+    <message>
+        <source>频道预览</source>
+        <translation>Channel Preview</translation>
+    </message>
+    <message>
+        <source>确认</source>
+        <translation>Confirm</translation>
+    </message>
+    <message>
+        <source>确认创建</source>
+        <translation>Create Channel</translation>
+    </message>
+    <message>
+        <source>频道"%1"不存在，是否创建？</source>
+        <translation>Channel "%1" does not exist. Create it?</translation>
+    </message>
+    <message>
+        <source>频道源已更新</source>
+        <translation>Channel source updated</translation>
+    </message>
+    <message>
+        <source>数据已变更</source>
+        <translation>Unsaved Changes</translation>
+    </message>
 </context>
 <context>
     <name>SettingsTab</name>
@@ -620,7 +798,7 @@
     </message>
     <message>
         <source>精细扫描</source>
-        <translation>Slow Scan</translation>
+        <translation>Fine Scan</translation>
     </message>
     <message>
         <source>开始</source>
@@ -659,16 +837,12 @@
         <translation>Invalid input</translation>
     </message>
     <message>
-        <source>请先停止</source>
-        <translation>Stop scan first</translation>
-    </message>
-    <message>
         <source>保存文件</source>
         <translation>Save File</translation>
     </message>
     <message>
         <source>mc文件(*.mc)</source>
-        <translation>MC File(*.mc)</translation>
+        <translation>MC Files (*.mc)</translation>
     </message>
     <message>
         <source>选择文件</source>
@@ -676,7 +850,7 @@
     </message>
     <message>
         <source>model file(*.txt)</source>
-        <translation>Model File(*.txt)</translation>
+        <translation>Scan Templates (*.txt)</translation>
     </message>
     <message>
         <source>1.对于局域网使用软路由组播转单播地址</source>
@@ -724,7 +898,7 @@
     </message>
 </context>
 <context>
-    <name>ScannerBackend</name>
+    <name>Iptv::Ui::ScannerBackend</name>
     <message>
         <source>成功</source>
         <translation>Success</translation>
@@ -763,6 +937,26 @@
     <message>
         <source>无法保存 EPG 地址。</source>
         <translation>Could not save the EPG URL.</translation>
+    </message>
+    <message>
+        <source>SD 类型的宽、高必须大于 0，且宽度不超过 1280、高度不超过 720</source>
+        <translation>SD width and height must be greater than 0, with width at most 1280 and height at most 720.</translation>
+    </message>
+    <message>
+        <source>HD类型应为1080p分辨率（1920x1080）</source>
+        <translation>HD requires 1080p resolution (1920x1080).</translation>
+    </message>
+    <message>
+        <source>4K类型应为2160p分辨率（3840x2160）</source>
+        <translation>4K requires 2160p resolution (3840x2160).</translation>
+    </message>
+    <message>
+        <source>8K类型应为4320p分辨率（7680x4320）</source>
+        <translation>8K requires 4320p resolution (7680x4320).</translation>
+    </message>
+    <message>
+        <source>未知的类型</source>
+        <translation>Unknown type</translation>
     </message>
 </context>
 <context>
@@ -813,6 +1007,307 @@
     <message>
         <source>无法保存日志压缩包：%1</source>
         <translation>Cannot save the log archive: %1</translation>
+    </message>
+</context>
+<context>
+    <name>DbSetupDialog</name>
+    <message>
+        <source>IPTVManager - 数据库设置</source>
+        <translation>IPTVManager - Database Setup</translation>
+    </message>
+    <message>
+        <source>首次运行，请配置文件路径：</source>
+        <translation>First run: configure the file paths:</translation>
+    </message>
+    <message>
+        <source>配置文件:</source>
+        <translation>Config file:</translation>
+    </message>
+    <message>
+        <source>选择或创建配置文件(.ini)</source>
+        <translation>Select or create a config file (.ini)</translation>
+    </message>
+    <message>
+        <source>选择</source>
+        <translation>Select</translation>
+    </message>
+    <message>
+        <source>新建</source>
+        <translation>New</translation>
+    </message>
+    <message>
+        <source>数据库文件:</source>
+        <translation>Database:</translation>
+    </message>
+    <message>
+        <source>选择或创建数据库文件(.db)</source>
+        <translation>Select or create a database file (.db)</translation>
+    </message>
+    <message>
+        <source>点击确定后应用将退出，请重新启动以加载配置。</source>
+        <translation>Click OK to exit, then restart the app to load the settings.</translation>
+    </message>
+    <message>
+        <source>确定</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>选择配置文件</source>
+        <translation>Select Config File</translation>
+    </message>
+    <message>
+        <source>INI文件(*.ini)</source>
+        <translation>INI Files (*.ini)</translation>
+    </message>
+    <message>
+        <source>创建配置文件</source>
+        <translation>Create Config File</translation>
+    </message>
+    <message>
+        <source>选择数据库文件</source>
+        <translation>Select Database File</translation>
+    </message>
+    <message>
+        <source>SQLite数据库(*.db)</source>
+        <translation>SQLite Databases (*.db)</translation>
+    </message>
+    <message>
+        <source>创建数据库文件</source>
+        <translation>Create Database File</translation>
+    </message>
+</context>
+<context>
+    <name>InfoDialog</name>
+    <message>
+        <source>IPTV管理 使用说明</source>
+        <translation>IPTV Manager Help</translation>
+    </message>
+    <message>
+        <source>IPTV管理 v2.0 使用说明
+========================
+
+【频道源浏览】
+查看所有频道和信号源信息。
+- 表格显示频道ID、名称、分组、IP地址、端口、分辨率、帧率、类型等信息
+- 点击表头可按该列排序（升序/降序切换）
+- 支持分页浏览，每页50条记录
+- 右上角刷新按钮可手动刷新数据
+
+【频道编辑】
+编辑频道信息，修改即时保存到数据库。
+- 双击单元格可编辑内容（频道ID、名称、分组、城市、描述、备注、LOGO）
+- 编辑后按回车或点击其他位置自动保存
+- 支持分页浏览和点击表头排序
+
+【频道源检查】
+检测信号源质量，查看视频画面。
+- 点击「启动检查」加载检测列表
+- 选择检测模式：正式频道/测试频道
+- 选择排序方式：按IP排序/按ID排序
+- 下拉框选择要检测的频道
+- 左侧显示视频预览画面（16:9比例）
+- 右侧显示检测信息（台标、名称、备注、类型、分辨率、帧率）
+- 检测值与数据库不一致时显示红色
+- 点击「修改」提交检测结果，不存在的频道会提示创建
+- 点击「上一个」/「下一个」切换频道，值有变化时会提示是否保存
+
+【配置】
+管理服务器地址和导出设置。
+- 单播服务地址：流媒体服务器地址（如 http://192.168.1.1:12345）
+- Logo服务地址：台标图片服务器地址
+- FCC服务地址：FCC服务器地址
+- 组播地址模板：支持花括号范围表达式（如 239.49.{0#1#2}）
+- 端口：支持#分隔的多端口（如 6000#8000#8008）
+- 协议：选择udp或rtp
+- 导出选项：合并相同频道、导出Logo、导出清晰度
+- 频道分组：选择要导出的频道分组
+- 导入频道文件：支持.mc/.m3u/.txt三种格式
+- 导出播放文件：导出M3U/TXT格式
+- 生成扫描文件：生成用于IPTVScanner的扫描配置
+
+【导入文件格式说明】
+- .mc格式：频道名 类型 分辨率(帧率),http://server/udp/IP:端口
+- .m3u格式：标准M3U播放列表（支持group-title分组）
+- .txt格式：GroupName,#genre#%1ChannelName,URL
+
+【地址模板语法】
+- 零散值：1#3 表示 1和3
+- 范围值：[8-10] 表示 8、9、10
+- 混合使用：1#3#[5-7] 表示 1、3、5、6、7
+- 最多支持3层花括号嵌套
+
+【底部工具栏】
+- 导出：导出Excel/CSV格式
+- 打开扫描软件：启动IPTVScanner
+- 说明：显示本帮助
+- 配置路径：重新选择配置和数据库文件
+- 修复：恢复出厂设置（删除所有数据）</source>
+        <translation>IPTV Manager v2.0 User Guide
+========================
+
+[Channel Browse]
+View all channels and their sources.
+- The table shows channel ID, name, group, IP, port, resolution, FPS, type, and other details.
+- Click a column header to sort; click again to reverse the order.
+- Browse records in pages of 50.
+- Click Refresh at the top right to reload the data.
+
+[Channel Edit]
+Edit channel information; changes are saved to the database immediately.
+- Double-click a cell to edit the channel ID, name, group, city, description, notes, or logo.
+- Press Enter or click elsewhere to save.
+- Paging and sorting by column header are supported.
+
+[Channel Check]
+Check source quality and preview the video.
+- Click Start Check to load the channel list.
+- Choose Normal or Test channels.
+- Choose By IP or By ID.
+- Select a channel from the drop-down list.
+- The left panel shows a 16:9 video preview.
+- The right panel shows the logo, name, notes, type, resolution, and FPS.
+- Values that differ from saved data appear in red.
+- Click Submit to save the results. You will be asked to create channels that do not exist.
+- Use Previous or Next to switch channels. You will be asked to save changed values.
+
+[Settings]
+Manage server URLs and export settings.
+- Unicast URL: the streaming server URL (e.g. http://192.168.1.1:12345).
+- Logo URL: the channel logo server URL.
+- FCC URL: the FCC server address.
+- Multicast template: supports range expressions in braces (e.g. 239.49.{0#1#2}).
+- Port: supports multiple ports separated by # (e.g. 6000#8000#8008).
+- Protocol: choose udp or rtp.
+- Export options: Merge Channels, Export Logo, and Export Quality.
+- Channel groups: select the groups to export.
+- Import channel files: supports .mc, .m3u, and .txt.
+- Export playlists in M3U or TXT format.
+- Generate Scan File: create a scan configuration for IPTVScanner.
+
+[Import File Formats]
+- .mc: ChannelName Type WidthxHeight(FPS),http://server/udp/IP:Port
+- .m3u: standard M3U playlists with group-title support.
+- .txt: GroupName,#genre#%1ChannelName,URL
+
+[Address Template Syntax]
+- Individual values: 1#3 means 1 and 3.
+- Ranges: [8-10] means 8, 9, and 10.
+- Mixed values: 1#3#[5-7] means 1, 3, 5, 6, and 7.
+- Up to 3 levels of nested braces are supported.
+
+[Bottom Toolbar]
+- Export: export Excel or CSV files.
+- Open Scanner: launch IPTVScanner.
+- Help: show this guide.
+- Reconfigure: select the configuration and database files again.
+- Reset: restore factory settings and delete all data.</translation>
+    </message>
+</context>
+<context>
+    <name>Iptv::Multimedia::ScannerStreamProbe</name>
+    <message>
+        <source>URL is empty</source>
+        <translation>URL is empty</translation>
+    </message>
+    <message>
+        <source>Failed to allocate stream context</source>
+        <translation>Failed to allocate stream context</translation>
+    </message>
+</context>
+<context>
+    <name>Iptv::Multimedia::StreamProbe</name>
+    <message>
+        <source>打开失败</source>
+        <translation>Failed to open stream</translation>
+    </message>
+    <message>
+        <source>没有获取到视频流</source>
+        <translation>No video stream found</translation>
+    </message>
+    <message>
+        <source>媒体信息获取失败</source>
+        <translation>Failed to retrieve media information</translation>
+    </message>
+    <message>
+        <source>解码失败</source>
+        <translation>Decoding failed</translation>
+    </message>
+</context>
+<context>
+    <name>Iptv::Network::LogoFetcher</name>
+    <message>
+        <source>Failed to load image data</source>
+        <translation>Failed to load image data</translation>
+    </message>
+</context>
+<context>
+    <name>Iptv::Ui::ScanResultModel</name>
+    <message>
+        <source>URL</source>
+        <translation>URL</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Width</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Height</translation>
+    </message>
+    <message>
+        <source>FPS</source>
+        <translation>FPS</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Type</translation>
+    </message>
+</context>
+<context>
+    <name>TableHeaders</name>
+    <message>
+        <source>频道</source>
+        <translation>Channel</translation>
+    </message>
+    <message>
+        <source>分组</source>
+        <translation>Group</translation>
+    </message>
+    <message>
+        <source>城市</source>
+        <translation>City</translation>
+    </message>
+    <message>
+        <source>描述</source>
+        <translation>Description</translation>
+    </message>
+    <message>
+        <source>备注</source>
+        <translation>Notes</translation>
+    </message>
+    <message>
+        <source>频道ID</source>
+        <translation>Channel ID</translation>
+    </message>
+    <message>
+        <source>地址</source>
+        <translation>IP</translation>
+    </message>
+    <message>
+        <source>端口</source>
+        <translation>Port</translation>
+    </message>
+    <message>
+        <source>宽</source>
+        <translation>Width</translation>
+    </message>
+    <message>
+        <source>高</source>
+        <translation>Height</translation>
+    </message>
+    <message>
+        <source>类型</source>
+        <translation>Type</translation>
     </message>
 </context>
 </TS>

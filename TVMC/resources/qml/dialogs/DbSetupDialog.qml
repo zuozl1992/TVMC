@@ -104,7 +104,7 @@ ApplicationWindow {
     FileDialog {
         id: selectConfigDialog
         title: qsTr("选择配置文件")
-        nameFilters: ["INI文件(*.ini)"]
+        nameFilters: [qsTr("INI文件(*.ini)")]
         onAccepted: {
             leConfigPath.text = filePaths.toLocalFile(selectedFile)
         }
@@ -113,7 +113,7 @@ ApplicationWindow {
     FileDialog {
         id: createConfigDialog
         title: qsTr("创建配置文件")
-        nameFilters: ["INI文件(*.ini)"]
+        nameFilters: [qsTr("INI文件(*.ini)")]
         fileMode: FileDialog.SaveFile
         onAccepted: {
             leConfigPath.text = filePaths.toLocalFile(selectedFile)
@@ -123,7 +123,7 @@ ApplicationWindow {
     FileDialog {
         id: selectDbDialog
         title: qsTr("选择数据库文件")
-        nameFilters: ["SQLite数据库(*.db)"]
+        nameFilters: [qsTr("SQLite数据库(*.db)")]
         onAccepted: {
             leDbPath.text = filePaths.toLocalFile(selectedFile)
         }
@@ -132,7 +132,7 @@ ApplicationWindow {
     FileDialog {
         id: createDbDialog
         title: qsTr("创建数据库文件")
-        nameFilters: ["SQLite数据库(*.db)"]
+        nameFilters: [qsTr("SQLite数据库(*.db)")]
         fileMode: FileDialog.SaveFile
         onAccepted: {
             leDbPath.text = filePaths.toLocalFile(selectedFile)

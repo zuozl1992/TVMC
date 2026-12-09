@@ -10,6 +10,9 @@
 #include <QDir>
 #include <QStandardPaths>
 #include <QSet>
+#include <QRegularExpression>
+#include <QTranslator>
+#include <QSettings>
 #include <memory>
 
 #include "core/config/appconfig.h"
@@ -64,6 +67,16 @@ private slots:
         QVERIFY(m_temp->isValid());
         const QString config = m_temp->filePath("config.ini");
         Iptv::Core::AppConfig::instance()->init(config);
+        if (qstrcmp(QTest::currentTestFunction(), "englishInterface") == 0
+            || qstrcmp(QTest::currentDataTag(), "english") == 0) {
+            m_englishTranslator = std::make_unique<QTranslator>();
+            QVERIFY(m_englishTranslator->load(
+                QStringLiteral(TVMC_TEST_TRANSLATION_DIR "/TVMC_en_US.qm")));
+            QVERIFY(qGuiApp->installTranslator(m_englishTranslator.get()));
+            Iptv::Core::AppConfig::instance()->setValue("set/language", "en_US");
+            Iptv::Core::AppConfig::instance()->setSelectedGroups(
+                {QStringLiteral("央视"), QStringLiteral("卫视")});
+        }
         m_backend = std::make_unique<Iptv::Ui::ManagerBackend>();
         m_scanner = std::make_unique<Iptv::Ui::ScannerBackend>();
         m_language = std::make_unique<Iptv::Ui::LanguageManager>(qGuiApp);
@@ -102,6 +115,118 @@ private slots:
         m_scanner.reset();
         m_backend.reset();
         m_temp.reset();
+        m_englishTranslator.reset();
+    }
+
+    void englishInterface()
+    {
+        // The application installs the translator before loading QML on restart.
+        QCoreApplication::processEvents();
+
+        QObject *help = qmlObject(m_root, "infoDialog");
+        QVERIFY(help);
+        QCOMPARE(help->property("title").toString(), QStringLiteral("TVMC Help"));
+        bool foundHelp = false;
+        for (QObject *child : help->findChildren<QObject *>()) {
+            const QString text = child->property("text").toString();
+            if (!text.startsWith("TVMC v2.3 User Guide")) continue;
+            foundHelp = true;
+            QVERIFY(text.contains("[Channel Scan]"));
+            QVERIFY(text.contains(QStringLiteral("GroupName,#genre#\\nChannelName,URL")));
+            QVERIFY(!text.contains(QRegularExpression(QStringLiteral("[\\x{4e00}-\\x{9fff}]"))));
+        }
+        QVERIFY(foundHelp);
+        QObject *import = qmlObject(m_root, "importFileDialog");
+        QVERIFY(import);
+        QVERIFY(import->property("nameFilters").toStringList().first().startsWith("All Supported"));
+
+        QObject *check = qmlObject(m_root, "checkTab");
+        QVERIFY(check);
+        QObject *create = qmlObject(check, "confirmCreateDialog");
+        QVERIFY(create);
+        QCOMPARE(create->property("title").toString(), QStringLiteral("Create Channel"));
+        QVERIFY(m_backend->validateSourceType(3, 1920, 1080).startsWith("4K requires"));
+        QVERIFY(QMetaObject::invokeMethod(m_scanner.get(), "onScanFinished"));
+        QCOMPARE(m_scanner->statusText(), QStringLiteral("Scan complete"));
+
+        // Translated labels must still read and persist the database's group names.
+        QObject *settings = qmlObject(m_root, "settingsTab");
+        QVERIFY(settings);
+        QObject *repeater = qmlObject(settings, "groupRepeater");
+        QVERIFY(repeater);
+        QQmlExpression first(qmlContext(repeater), repeater, "itemAt(0)");
+        QObject *cctv = first.evaluate().value<QObject *>();
+        QVERIFY(cctv);
+        QCOMPARE(cctv->property("text").toString(), QStringLiteral("CCTV"));
+        QVERIFY(cctv->property("checked").toBool());
+        cctv->setProperty("checked", false);
+        QCOMPARE(m_backend->selectedGroups(), QStringList({QStringLiteral("卫视")}));
+        cctv->setProperty("checked", true);
+        QVERIFY(m_backend->selectedGroups().contains(QStringLiteral("央视")));
+        QVERIFY(!m_backend->selectedGroups().contains(QStringLiteral("CCTV")));
+        QVERIFY2(bindingLoops().isEmpty(), qPrintable(bindingLoops().join('\n')));
+
+        // The setup component and its file filters use the same English catalog.
+        Iptv::Ui::SetupHelper setup(m_temp->filePath("bootstrap.ini"));
+        QQmlApplicationEngine setupEngine;
+        setupEngine.rootContext()->setContextProperty("setupHelper", &setup);
+        setupEngine.rootContext()->setContextProperty("filePaths", &m_filePaths);
+        setupEngine.load(QUrl(QStringLiteral("qrc:/qml/dialogs/DbSetupDialog.qml")));
+        QVERIFY(!setupEngine.rootObjects().isEmpty());
+        QObject *setupRoot = setupEngine.rootObjects().first();
+        QCOMPARE(setupRoot->property("title").toString(), QStringLiteral("IPTVManager - Database Setup"));
+        QObject *dbDialog = qmlObject(setupRoot, "selectDbDialog");
+        QVERIFY(dbDialog);
+        QCOMPARE(dbDialog->property("nameFilters").toStringList(),
+                 QStringList({QStringLiteral("SQLite Databases (*.db)")}));
+    }
+
+    void exportQualitySelection_data()
+    {
+        QTest::addColumn<QString>("language");
+        QTest::newRow("chinese") << QStringLiteral("zh_CN");
+        QTest::newRow("english") << QStringLiteral("en_US");
+    }
+
+    void exportQualitySelection()
+    {
+        QFETCH(QString, language);
+        QCOMPARE(m_language->currentLanguage(), language);
+        QObject *tabs = qmlObject(m_root, "tabBar");
+        QObject *settings = qmlObject(m_root, "settingsTab");
+        QVERIFY(tabs);
+        QVERIFY(settings);
+        tabs->setProperty("currentIndex", 4);
+        QObject *repeater = qmlObject(settings, "qualityRepeater");
+        QVERIFY(repeater);
+        auto *window = qobject_cast<QQuickWindow *>(m_root);
+        QVERIFY(window);
+        const QStringList qualities = {"8K", "4K", "HD", "SD", "HLG"};
+        m_backend->setExportQualities(qualities);
+        QTest::qWait(50);
+        for (int index = 0; index < qualities.size(); ++index) {
+            QQmlExpression item(qmlContext(repeater), repeater,
+                                QStringLiteral("itemAt(%1)").arg(index));
+            auto *checkbox = qobject_cast<QQuickItem *>(item.evaluate().value<QObject *>());
+            QVERIFY(checkbox);
+            QCOMPARE(checkbox->property("text").toString(), qualities[index]);
+            QVERIFY(checkbox->property("checked").toBool());
+            const QPoint clickPosition = checkbox->mapToScene(checkbox->boundingRect().center()).toPoint();
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, clickPosition);
+            QVERIFY(!checkbox->property("checked").toBool());
+            QStringList expected = qualities;
+            expected.removeOne(qualities[index]);
+            QCOMPARE(m_backend->exportQualities(), expected);
+            QSettings saved(m_temp->filePath("config.ini"), QSettings::IniFormat);
+            QCOMPARE(saved.value("set/out_qualities").toStringList(), expected);
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, clickPosition);
+            QVERIFY(checkbox->property("checked").toBool());
+            QCOMPARE(m_backend->exportQualities().size(), qualities.size());
+            QVERIFY(m_backend->exportQualities().contains(qualities[index]));
+            // Changing another option must preserve the state of this checkbox.
+            m_backend->setExportQualities(qualities);
+        }
+        QVERIFY2(bindingLoops().isEmpty(), qPrintable(bindingLoops().join('\n')));
     }
 
     void multicastScanWarning_data()
@@ -412,6 +537,7 @@ private slots:
     }
 
 private:
+    std::unique_ptr<QTranslator> m_englishTranslator;
     std::unique_ptr<QTemporaryDir> m_temp;
     std::unique_ptr<Iptv::Ui::ManagerBackend> m_backend;
     std::unique_ptr<Iptv::Ui::ScannerBackend> m_scanner;

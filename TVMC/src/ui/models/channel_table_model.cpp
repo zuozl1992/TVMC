@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "channel_table_model.h"
 
 namespace Iptv::Ui {
@@ -68,15 +69,15 @@ void ChannelTableModel::executeQuery(const QString &orderBy)
     
     //设置中文列标题
     setHeaderData(0, Qt::Horizontal, "ID");
-    setHeaderData(1, Qt::Horizontal, "频道");
-    setHeaderData(2, Qt::Horizontal, "分组");
-    setHeaderData(3, Qt::Horizontal, "地址");
-    setHeaderData(4, Qt::Horizontal, "端口");
-    setHeaderData(5, Qt::Horizontal, "宽");
-    setHeaderData(6, Qt::Horizontal, "高");
+    setHeaderData(1, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "频道"));
+    setHeaderData(2, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "分组"));
+    setHeaderData(3, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "地址"));
+    setHeaderData(4, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "端口"));
+    setHeaderData(5, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "宽"));
+    setHeaderData(6, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "高"));
     setHeaderData(7, Qt::Horizontal, "FPS");
-    setHeaderData(8, Qt::Horizontal, "类型");
-    setHeaderData(9, Qt::Horizontal, "备注");
+    setHeaderData(8, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "类型"));
+    setHeaderData(9, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "备注"));
 }
 
 } // namespace Iptv::Ui
