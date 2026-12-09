@@ -210,6 +210,7 @@ public:
 
     //重置
     Q_INVOKABLE void resetConfig();
+    Q_INVOKABLE void prepareReconfigure();
     Q_INVOKABLE void resetDatabase();
 
     //刷新

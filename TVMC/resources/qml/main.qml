@@ -47,7 +47,7 @@ ApplicationWindow {
         }
 
         onAccepted: {
-            backend.resetConfig()
+            backend.prepareReconfigure()
             Qt.quit()
         }
     }

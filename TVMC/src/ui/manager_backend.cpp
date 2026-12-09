@@ -800,6 +800,25 @@ void ManagerBackend::resetConfig()
     emit requestReconfigure();
 }
 
+void ManagerBackend::prepareReconfigure()
+{
+    //路径切换只清除启动时使用的路径；保留当前配置文件中的用户设置。
+    qInfo() << "Preparing to reconfigure paths. Bootstrap path:" << m_bootstrapPath;
+    if (m_bootstrapPath.isEmpty()) {
+        return;
+    }
+
+    QSettings settings(m_bootstrapPath, QSettings::IniFormat);
+    settings.setValue("paths/config", "");
+    settings.setValue("paths/db", "");
+    settings.sync();
+
+    if (settings.status() != QSettings::NoError) {
+        qWarning() << "Failed to clear bootstrap paths:" << m_bootstrapPath
+                   << settings.status();
+    }
+}
+
 void ManagerBackend::resetDatabase()
 {
     m_dbManager->resetToDefault();
