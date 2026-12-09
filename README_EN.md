@@ -5,7 +5,7 @@
 **A professional IPTV channel management and streaming scan tool with multi-format import, channel ID sync, and batch scanning**
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-[![Qt Version](https://img.shields.io/badge/Qt-6.8.3-green.svg)](https://www.qt.io)
+[![Qt Version](https://img.shields.io/badge/Qt-6.12-green.svg)](https://www.qt.io)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-lightgrey.svg)]()
 
 </div>
@@ -71,7 +71,7 @@ This project uses MiMoCode (Xiaomi's mimo-v2.5-pro AI model) for code generation
 | **Real-time Progress** | Display scanning progress and success/failure statistics |
 | **Result Export** | Export scan results to .mc files |
 | **IP Deduplication** | Auto-skip IPs with existing successful addresses |
-| **Fine Scanning** | Halve timeout on EIO errors for retry |
+| **Fine Scanning** | Retry transient failures up to twice; no retries when disabled |
 
 ### 🌍 Multi-language Support
 
@@ -81,12 +81,12 @@ This project uses MiMoCode (Xiaomi's mimo-v2.5-pro AI model) for code generation
 ## 🖥️ System Requirements
 
 - **Operating System**: macOS 12.0+ or Windows 10+
-- **Qt Version**: Qt 6.8.3
+- **Qt Version**: Qt 6.12
 - **Compiler**:
   - macOS: Xcode Command Line Tools (Apple Clang)
   - Windows: MSVC 2019+ or MinGW
 - **Build Tool**: CMake 3.19+
-- **FFmpeg**: avformat, avutil, avcodec, swscale
+- **FFmpeg**: 9 (avformat, avutil, avcodec, swscale)
 
 ## 📦 Installation & Build
 
@@ -104,7 +104,7 @@ cd TVMC
 mkdir build && cd build
 
 # Configure CMake (specify Qt installation path)
-cmake .. -DCMAKE_PREFIX_PATH=~/Qt/6.8.3/macos
+cmake .. -DCMAKE_PREFIX_PATH=~/Qt/6.12.1/macos
 
 # Build
 cmake --build .
@@ -115,11 +115,11 @@ cmake --build .
 
 ### Install Dependencies
 
-**Qt 6.8.3**
+**Qt 6.12**
 
 1. Download Qt Online Installer from [Qt官网](https://www.qt.io/download)
-2. Install Qt 6.8.3 with the following components:
-   - Qt 6.8.3 for macOS
+2. Install Qt 6.12 with the following components:
+   - Qt 6.12 for macOS
    - Qt Network
    - Qt SQL
 
@@ -275,6 +275,15 @@ Welcome to submit Issues and Pull Requests!
 5. Create Pull Request
 
 ## 📝 Version History
+
+### v2.3 (2026-12-09)
+
+- Add HLG detection, editing, display and export ordering; improve quality filters and labels
+- Make the EPG download URL configurable and update the check page and window layout
+- Apply configured scan concurrency, warn for multicast with multiple threads, and disable normal scan retries
+- Export logs as timestamped ZIP archives and fix temporary file locking on Windows
+- Fix Windows file paths, log encoding, doubled carriage returns in scan files, and QML bindings
+- Standardize on Qt 6.12 and FFmpeg 9; improve Windows dependency discovery and regression tests
 
 ### v2.2.1 (2026-07-21)
 

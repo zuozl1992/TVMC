@@ -3,6 +3,7 @@
 
 #include "core/config/appconfig.h"
 #include "core/config/bootstrap.h"
+#include "core/logging/logmanager.h"
 #include "database/database_manager.h"
 #include "database/channel_repository.h"
 #include "database/source_repository.h"
@@ -231,7 +232,12 @@ bool ManagerBackend::isChecking() const { return m_streamProbe && m_streamProbe-
 int ManagerBackend::checkProgress() const { return m_checkProgress; }
 QString ManagerBackend::checkUrl() const { return m_currentCheckUrl; }
 QString ManagerBackend::checkName() const { return m_checkName; }
-void ManagerBackend::setCheckName(const QString &name) { m_checkName = name; emit checkNameChanged(); }
+void ManagerBackend::setCheckName(const QString &name)
+{
+    if (m_checkName == name) return;
+    m_checkName = name;
+    emit checkNameChanged();
+}
 int ManagerBackend::checkWidth() const { return m_checkWidth; }
 int ManagerBackend::checkHeight() const { return m_checkHeight; }
 int ManagerBackend::checkFps() const { return m_checkFps; }
@@ -246,7 +252,12 @@ void ManagerBackend::setCheckHlg(int hlg)
 int ManagerBackend::checkSourceType() const { return m_checkSourceType; }
 void ManagerBackend::setCheckSourceType(int type) { m_checkSourceType = type; emit checkSourceTypeChanged(); }
 QString ManagerBackend::checkNotes() const { return m_checkNotes; }
-void ManagerBackend::setCheckNotes(const QString &notes) { m_checkNotes = notes; emit checkNotesChanged(); }
+void ManagerBackend::setCheckNotes(const QString &notes)
+{
+    if (m_checkNotes == notes) return;
+    m_checkNotes = notes;
+    emit checkNotesChanged();
+}
 int ManagerBackend::dbWidth() const { return m_dbWidth; }
 int ManagerBackend::dbHeight() const { return m_dbHeight; }
 int ManagerBackend::dbFps() const { return m_dbFps; }
@@ -395,6 +406,14 @@ static QJsonArray filterByExportQuality(const QJsonArray &sources, const QString
         if (qualities.contains(quality)) result.append(value);
     }
     return result;
+}
+
+QVariantMap ManagerBackend::exportLogs(const QString &directory)
+{
+    QString error;
+    const QString path = Core::LogManager::exportArchive(directory, &error);
+    return {{QStringLiteral("success"), !path.isEmpty()},
+            {QStringLiteral("path"), path}, {QStringLiteral("error"), error}};
 }
 
 void ManagerBackend::exportM3u(const QString &filePath)

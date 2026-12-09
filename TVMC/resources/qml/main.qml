@@ -12,7 +12,7 @@ ApplicationWindow {
     visible: true
     width: 920
     height: 670
-    title: qsTr("TVMC - IPTV自动扫描&管理工具 V2.2.1")
+    title: qsTr("TVMC - IPTV自动扫描&管理工具 V2.3")
     Material.theme: Material.Light
     Material.primary: "#1976D2"
     Material.accent: "#FF6F00"
@@ -123,7 +123,7 @@ ApplicationWindow {
                 readOnly: true
                 wrapMode: TextArea.Wrap
                 font.pixelSize: 12
-                text: "TVMC v2.2.1 使用说明\n" +
+                text: "TVMC v2.3 使用说明\n" +
                       "========================\n\n" +
                       "【频道源浏览】\n" +
                       "查看所有频道和信号源信息。\n" +
@@ -191,7 +191,7 @@ ApplicationWindow {
         title: qsTr("选择文件")
         nameFilters: ["所有支持格式(*.mc *.m3u *.txt)", "MC文件(*.mc)", "M3U文件(*.m3u)", "TXT文件(*.txt)"]
         onAccepted: {
-            var path = selectedFile.toString().replace("file://", "")
+            var path = filePaths.toLocalFile(selectedFile)
             backend.importFilePath = path
         }
     }
@@ -227,7 +227,7 @@ ApplicationWindow {
         nameFilters: ["文本文件(*.txt)"]
         fileMode: FileDialog.SaveFile
         onAccepted: {
-            var filePath = selectedFile.toString().replace("file://", "")
+            var filePath = filePaths.toLocalFile(selectedFile)
             var result = backend.createScanFile(filePath)
             if (result) {
                 scanFileConfirmDialog.filePath = filePath
@@ -245,7 +245,7 @@ ApplicationWindow {
         nameFilters: ["m3u(*.m3u)"]
         fileMode: FileDialog.SaveFile
         onAccepted: {
-            backend.exportM3u(selectedFile.toString().replace("file://", ""))
+            backend.exportM3u(filePaths.toLocalFile(selectedFile))
             exportResultDialog.text = qsTr("M3U文件已导出")
             exportResultDialog.open()
         }
@@ -257,7 +257,7 @@ ApplicationWindow {
         nameFilters: ["txt(*.txt)"]
         fileMode: FileDialog.SaveFile
         onAccepted: {
-            backend.exportTxt(selectedFile.toString().replace("file://", ""))
+            backend.exportTxt(filePaths.toLocalFile(selectedFile))
             exportResultDialog.text = qsTr("TXT文件已导出")
             exportResultDialog.open()
         }
@@ -266,15 +266,18 @@ ApplicationWindow {
     //导出结果提示对话框
     Dialog {
         id: exportResultDialog
+        implicitWidth: 360
+        width: Math.min(implicitWidth, root.width - 32)
         title: qsTr("导出结果")
         modal: true
         anchors.centerIn: parent
         standardButtons: Dialog.Ok
         property alias text: exportResultLabel.text
 
-        Label {
+        contentItem: Label {
             id: exportResultLabel
             font.pixelSize: 12
+            wrapMode: Text.Wrap
         }
     }
 
@@ -284,7 +287,7 @@ ApplicationWindow {
         nameFilters: ["Excel(*.xlsx)"]
         fileMode: FileDialog.SaveFile
         onAccepted: {
-            backend.exportExcel(selectedFile.toString().replace("file://", ""))
+            backend.exportExcel(filePaths.toLocalFile(selectedFile))
             exportResultDialog.text = qsTr("XLS文件已导出")
             exportResultDialog.open()
         }
@@ -296,7 +299,7 @@ ApplicationWindow {
         nameFilters: ["CSV(*.csv)"]
         fileMode: FileDialog.SaveFile
         onAccepted: {
-            backend.exportExcel(selectedFile.toString().replace("file://", ""))
+            backend.exportExcel(filePaths.toLocalFile(selectedFile))
             exportResultDialog.text = qsTr("CSV文件已导出")
             exportResultDialog.open()
         }

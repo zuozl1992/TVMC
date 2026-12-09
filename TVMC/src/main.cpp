@@ -7,6 +7,7 @@
 #include "ui/frame_image_provider.h"
 #include "ui/logo_image_provider.h"
 #include "ui/setup_helper.h"
+#include "ui/file_paths.h"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -20,9 +21,10 @@
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
+    Iptv::Ui::FilePaths filePaths;
 
     app.setApplicationName("TVMC");
-    app.setApplicationVersion("2.2.1");
+    app.setApplicationVersion("2.3");
     app.setOrganizationName("TVMC");
 
     //设置Material样式
@@ -81,6 +83,7 @@ int main(int argc, char *argv[])
 
         //注册后端到QML上下文
         engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("filePaths", &filePaths);
         engine.rootContext()->setContextProperty("scannerBackend", &scannerBackend);
         engine.rootContext()->setContextProperty("languageManager", &languageManager);
         engine.rootContext()->setContextProperty("configPath", configPath);
@@ -113,6 +116,7 @@ int main(int argc, char *argv[])
 
         //注册配置助手到QML上下文
         engine.rootContext()->setContextProperty("setupHelper", &setupHelper);
+        engine.rootContext()->setContextProperty("filePaths", &filePaths);
 
         //加载配置页面QML
         engine.load(QUrl(QStringLiteral("qrc:/qml/dialogs/DbSetupDialog.qml")));

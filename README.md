@@ -5,7 +5,7 @@
 **一款专业的IPTV频道管理和流媒体扫描工具，支持多格式导入、频道ID自动同步、批量扫描**
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-[![Qt Version](https://img.shields.io/badge/Qt-6.8.3-green.svg)](https://www.qt.io)
+[![Qt Version](https://img.shields.io/badge/Qt-6.12-green.svg)](https://www.qt.io)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-lightgrey.svg)]()
 
 </div>
@@ -71,7 +71,7 @@ TVMC 是一款功能强大的IPTV频道管理和流媒体扫描工具，将频�
 | **实时进度** | 显示扫描进度和成功/失败统计 |
 | **结果导出** | 支持将扫描结果导出为 .mc 文件 |
 | **IP去重** | 发现相同IP已有成功地址后自动跳过 |
-| **精细扫描** | EIO错误时减半超时重试 |
+| **精细扫描** | 暂时性失败最多重试2次；未开启时不重试 |
 
 ### 🌍 多语言支持
 
@@ -81,12 +81,12 @@ TVMC 是一款功能强大的IPTV频道管理和流媒体扫描工具，将频�
 ## 🖥️ 系统要求
 
 - **操作系统**：macOS 12.0+ 或 Windows 10+
-- **Qt 版本**：Qt 6.8.3
+- **Qt 版本**：Qt 6.12
 - **编译器**：
   - macOS：Xcode Command Line Tools (Apple Clang)
   - Windows：MSVC 2019+ 或 MinGW
 - **构建工具**：CMake 3.19+
-- **FFmpeg**：avformat、avutil、avcodec、swscale
+- **FFmpeg**：9（avformat、avutil、avcodec、swscale）
 
 ## 📦 安装与构建
 
@@ -104,7 +104,7 @@ cd TVMC
 mkdir build && cd build
 
 # 配置 CMake（指定 Qt 安装路径）
-cmake .. -DCMAKE_PREFIX_PATH=~/Qt/6.8.3/macos
+cmake .. -DCMAKE_PREFIX_PATH=~/Qt/6.12.1/macos
 
 # 编译
 cmake --build .
@@ -115,11 +115,11 @@ cmake --build .
 
 ### 安装依赖
 
-**Qt 6.8.3**
+**Qt 6.12**
 
 1. 从 [Qt 官网](https://www.qt.io/download) 下载 Qt Online Installer
-2. 安装 Qt 6.8.3，勾选以下组件：
-   - Qt 6.8.3 for macOS
+2. 安装 Qt 6.12，勾选以下组件：
+   - Qt 6.12 for macOS
    - Qt Network
    - Qt SQL
 
@@ -275,6 +275,15 @@ http://192.168.1.1:12345/udp/239.49.0.{[1-255]}:{6000#[8000-9999]}
 5. 创建 Pull Request
 
 ## 📝 版本历史
+
+### v2.3 (2026-12-09)
+
+- 新增 HLG 检测、编辑、显示和导出排序，完善清晰度筛选与标注
+- 支持配置 EPG 下载地址，调整检查页面和窗口布局
+- 扫描并发统一使用配置的线程数，增加组播多线程提示；普通扫描失败不重试
+- 新增按时间命名的日志 ZIP 导出，修复 Windows 临时文件占用问题
+- 修复 Windows 文件路径、日志编码及扫描文件双回车问题，改善 QML 绑定
+- 统一 Qt 6.12、FFmpeg 9 环境，完善 Windows 依赖发现和回归测试
 
 ### v2.2.1 (2026-07-21)
 

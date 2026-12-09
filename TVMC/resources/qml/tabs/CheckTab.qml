@@ -255,7 +255,7 @@ Item {
                         font.pixelSize: 11
                         implicitHeight: 28
                         topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4
-                        onTextChanged: backend.checkName = text
+                        onTextEdited: backend.checkName = text
                     }
 
                     Label { text: qsTr("备注:"); font.pixelSize: 11 }
@@ -266,7 +266,7 @@ Item {
                         font.pixelSize: 11
                         implicitHeight: 28
                         topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4
-                        onTextChanged: backend.checkNotes = text
+                        onTextEdited: backend.checkNotes = text
                     }
 
                     Label { text: qsTr("类型:"); font.pixelSize: 11 }
@@ -419,6 +419,8 @@ Item {
     //创建新频道确认对话框
     Dialog {
         id: confirmCreateDialog
+        implicitWidth: 420
+        width: Math.min(implicitWidth, checkTab.width - 32)
         title: qsTr("确认创建")
         modal: true
         x: (parent.width - width) / 2
@@ -426,9 +428,10 @@ Item {
         font.pixelSize: 11
         standardButtons: Dialog.Ok | Dialog.Cancel
 
-        Label {
+        contentItem: Label {
             text: qsTr("频道\"%1\"不存在，是否创建？").arg(backend.checkName)
             font.pixelSize: 11
+            wrapMode: Text.Wrap
         }
 
         onAccepted: {

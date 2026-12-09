@@ -4,8 +4,8 @@
 <context>
     <name>main</name>
     <message>
-        <source>TVMC - IPTV自动扫描&amp;管理工具 V2.2.0</source>
-        <translation>TVMC - IPTV Auto Scan &amp; Management Tool V2.2.0</translation>
+        <source>TVMC - IPTV自动扫描&amp;管理工具 V2.3</source>
+        <translation>TVMC - IPTV Auto Scan &amp; Management Tool V2.3</translation>
     </message>
     <message>
         <source>频道编辑</source>
@@ -384,6 +384,22 @@
 <context>
     <name>SettingsTab</name>
     <message>
+        <source>导出日志</source>
+        <translation>Export Logs</translation>
+    </message>
+    <message>
+        <source>选择日志导出目录</source>
+        <translation>Choose Log Export Folder</translation>
+    </message>
+    <message>
+        <source>日志已导出：%1</source>
+        <translation>Logs exported: %1</translation>
+    </message>
+    <message>
+        <source>导出日志失败：%1</source>
+        <translation>Log export failed: %1</translation>
+    </message>
+    <message>
         <source>EPG下载地址</source>
         <translation>EPG URL</translation>
     </message>
@@ -555,6 +571,14 @@
 <context>
     <name>ScanTab</name>
     <message>
+        <source>检测到组播地址，当前线程数不为1，可能导致扫描不全。建议将线程数设为1。是否继续扫描？</source>
+        <translation>Multicast addresses detected with a thread count other than 1. Some channels may be missed. A thread count of 1 is recommended. Continue scanning?</translation>
+    </message>
+    <message>
+        <source>    组播扫描建议线程数设为1；普通扫描失败不重试，精细扫描对暂时性失败最多重试2次。</source>
+        <translation>    For multicast, 1 thread is recommended. Normal scans do not retry failures; fine scans retry transient failures up to twice.</translation>
+    </message>
+    <message>
         <source>扫描地址</source>
         <translation>Scan Address</translation>
     </message>
@@ -659,12 +683,12 @@
         <translation>1. For LAN using soft router multicast-to-unicast</translation>
     </message>
     <message>
-        <source>    a.HTTP组播代理的I/O超时至少为5000ms，同一代理逐个扫描；打开流和获取视频信息分别限时10秒和20秒，10000仍表示不限时。</source>
-        <translation>    a. HTTP multicast proxies use at least 5000ms per I/O wait and are scanned one channel at a time per proxy. Opening and stream analysis have separate 10s and 20s budgets; 10000 still means unlimited.</translation>
+        <source>    a.HTTP组播代理的I/O超时至少为5000ms；打开流和获取视频信息分别限时10秒和20秒，10000仍表示不限时。</source>
+        <translation>    a. HTTP multicast proxies use at least 5000ms per I/O wait. Opening and stream analysis have separate 10s and 20s budgets; 10000 still means unlimited.</translation>
     </message>
     <message>
-        <source>    b.并发线程数量应当根据udpxy最大连接数设置，受软路由性能限制，单纯将udpxy最大连接数修改为很大并没有意义，建议值：udpxy设置为20，软件中设置为8；</source>
-        <translation>    b. Thread count should match udpxy max connections. Recommended: udpxy=20, software=8;</translation>
+        <source>    b.并发线程数量应根据udpxy最大连接数和软路由性能设置，线程越多不一定越快；</source>
+        <translation>    b. Set threads according to udpxy connection limits and router performance; more threads are not always faster;</translation>
     </message>
     <message>
         <source>    c.udpxy会在长时间多连接轮询的不定期崩溃，建议不要选择过多的地址。</source>
@@ -758,6 +782,37 @@
     <message>
         <source>无法写入 EPG 缓存。</source>
         <translation>Could not write the EPG cache.</translation>
+    </message>
+</context>
+<context>
+    <name>LogManager</name>
+    <message>
+        <source>日志尚未初始化。</source>
+        <translation>Logging has not been initialized.</translation>
+    </message>
+    <message>
+        <source>请选择有效的导出目录。</source>
+        <translation>Please choose a valid export folder.</translation>
+    </message>
+    <message>
+        <source>没有可导出的日志文件。</source>
+        <translation>No log files are available to export.</translation>
+    </message>
+    <message>
+        <source>无法创建日志压缩包：%1</source>
+        <translation>Cannot create the log archive: %1</translation>
+    </message>
+    <message>
+        <source>无法读取日志 %1：%2</source>
+        <translation>Cannot read log %1: %2</translation>
+    </message>
+    <message>
+        <source>写入日志压缩包失败，请检查磁盘空间和目录权限。</source>
+        <translation>Failed to write the log archive. Check disk space and folder permissions.</translation>
+    </message>
+    <message>
+        <source>无法保存日志压缩包：%1</source>
+        <translation>Cannot save the log archive: %1</translation>
     </message>
 </context>
 </TS>

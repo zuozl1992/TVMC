@@ -75,7 +75,8 @@ public:
 
     //Q_INVOKABLE 方法供QML调用
     Q_INVOKABLE void initialize();
-    Q_INVOKABLE void startScan(const QString &urlInput, bool useUrl);
+    Q_INVOKABLE void startScan(const QString &urlInput, bool useUrl,
+                              bool multicastConfirmed = false);
     Q_INVOKABLE void stopScan();
     Q_INVOKABLE void clearResults();
     Q_INVOKABLE bool saveResults(const QString &path);
@@ -85,6 +86,7 @@ public:
     Q_INVOKABLE void restoreDefaults();
 
 signals:
+    void multicastScanWarning(const QString &urlInput, bool useUrl);
     void scanningChanged();
     void progressChanged();
     void statusTextChanged();

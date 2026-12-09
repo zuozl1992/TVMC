@@ -63,7 +63,6 @@ private:
     bool m_running = false;
     bool m_stopping = false;
     QSet<QString> m_successfulIps;
-    QSet<QString> m_busyProxyEndpoints;
     QSet<Multimedia::ScannerStreamProbe *> m_probes;
 };
 

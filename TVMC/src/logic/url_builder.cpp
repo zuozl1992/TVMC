@@ -98,10 +98,12 @@ QStringList UrlBuilder::expandFromFile(const QString &filePath)
         QByteArray data = file.readLine();
         if (data.isEmpty())
             break;
-        if (data.lastIndexOf('\n') >= 0)
-            data.removeLast();
-        if (data.lastIndexOf('\r') >= 0)
-            data.removeLast();
+        // QFile::readLine includes the line terminator. Strip every CR/LF so
+        // legacy Windows files containing CRCRLF cannot append CR to a URL.
+        while (data.endsWith('\n') || data.endsWith('\r'))
+            data.chop(1);
+        if (data.isEmpty())
+            continue;
         QStringList expanded = expand(QString::fromLocal8Bit(data));
         if (expanded.isEmpty())
             return {};

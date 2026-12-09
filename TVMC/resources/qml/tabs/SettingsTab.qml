@@ -1,10 +1,37 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import "../IptvComponents"
 
 Item {
     id: settingsTab
+
+    FolderDialog {
+        id: exportLogsDialog
+        title: qsTr("选择日志导出目录")
+        onAccepted: {
+            const result = backend.exportLogs(filePaths.toLocalFile(selectedFolder))
+            logExportResultLabel.text = result.success
+                ? qsTr("日志已导出：%1").arg(result.path)
+                : qsTr("导出日志失败：%1").arg(result.error)
+            logExportResultDialog.open()
+        }
+    }
+
+    Dialog {
+        id: logExportResultDialog
+        title: qsTr("导出日志")
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(settingsTab.width - 24, 440)
+        modal: true
+        standardButtons: Dialog.Ok
+        contentItem: Label {
+            id: logExportResultLabel
+            wrapMode: Text.Wrap
+            font.pixelSize: 12
+        }
+    }
 
     //监听配置变更信号，更新输入框
     Connections {
@@ -255,6 +282,7 @@ Item {
                             IptvSmallButton { text: qsTr("导出TXT"); enabled: backend.exportQualities.length > 0; onClicked: saveTxtDialog.open() }
                             IptvSmallButton { text: qsTr("导出XLS"); onClicked: saveXlsDialog.open() }
                             IptvSmallButton { text: qsTr("导出CSV"); onClicked: saveCsvDialog.open() }
+                            IptvSmallButton { id: btnExportLogs; text: qsTr("导出日志"); onClicked: exportLogsDialog.open() }
                         }
                     }
                 }

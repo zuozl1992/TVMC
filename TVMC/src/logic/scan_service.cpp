@@ -1,6 +1,5 @@
 #include "scan_service.h"
 #include "multimedia/scanner_stream_probe.h"
-#include "multimedia/ffmpeg_utils.h"
 #include "url_builder.h"
 
 #include <QTimer>
@@ -64,7 +63,6 @@ void ScanService::start()
     m_stopping = false;
     m_running = true;
     m_successfulIps.clear();
-    m_busyProxyEndpoints.clear();
     QTimer::singleShot(0, this, &ScanService::scheduleNext);
 }
 
@@ -111,20 +109,10 @@ void ScanService::scheduleNext()
             continue;
         }
 
-        //同一HTTP组播代理最多保留一个探测连接，避免启动多个4K组播导致503。
-        //其他代理和直连组播仍可使用全局并发名额。
-        const QString endpoint = Multimedia::FfmpegUtils::httpMulticastEndpoint(url);
-        if (!endpoint.isEmpty() && m_busyProxyEndpoints.contains(endpoint)) {
-            m_pendingUrls.enqueue(url);
-            continue;
-        }
-
         auto *probe = createProbe(url);
         probe->setTimeout(m_timeout);
         probe->setSlowScan(m_slowScan);
         m_probes.insert(probe);
-        if (!endpoint.isEmpty())
-            m_busyProxyEndpoints.insert(endpoint);
 
         connect(probe, &Multimedia::ScannerStreamProbe::probeSucceeded,
                 this, [this](const Multimedia::StreamInfo &info) {
@@ -143,10 +131,8 @@ void ScanService::scheduleNext()
             emit scanProgress(m_pos, m_urlList.size(), m_okCount, m_errorCount);
         });
         //结果信号先于finished排队；只有线程退出后才归还并发名额及释放对象。
-        connect(probe, &QThread::finished, this, [this, probe, endpoint]() {
+        connect(probe, &QThread::finished, this, [this, probe]() {
             m_probes.remove(probe);
-            if (!endpoint.isEmpty())
-                m_busyProxyEndpoints.remove(endpoint);
             probe->deleteLater();
             if (m_stopping) {
                 if (m_probes.isEmpty()) finishScan();
@@ -166,7 +152,7 @@ void ScanService::scheduleNext()
     if (m_pendingUrls.isEmpty() && m_probes.isEmpty()) {
         finishScan();
     } else if (!m_pendingUrls.isEmpty() && m_probes.isEmpty()) {
-        //有运行中的代理时等待其finished触发调度，避免反复轮询被阻塞的队列。
+        //本轮调度预算耗尽后，让出事件循环再继续处理待扫描地址。
         QTimer::singleShot(0, this, &ScanService::scheduleNext);
     }
 }

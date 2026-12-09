@@ -21,11 +21,11 @@ Channel Scan is used for batch detection of IPTV streaming address availability.
 
 | Parameter | Description | Recommended |
 |-----------|-------------|-------------|
-| **Threads** | Global concurrency limit; one channel at a time per HTTP multicast proxy | 8-16 |
+| **Threads** | Global concurrency limit, including channels on the same HTTP multicast proxy | 1 for multicast; 8-16 otherwise |
 | **Timeout(ms)** | Per-I/O timeout; at least 5000ms for HTTP multicast proxies; 10000 means unlimited | 500-10000 |
 | **Auto Skip** | Skip subsequent IPs with existing success | Enabled |
 | **Add TS** | Add "待整理 TS" prefix to results | Disabled |
-| **Fine Scan** | Increase transient failure retries from one to two | Disabled |
+| **Fine Scan** | Disabled: no retries; enabled: up to two transient failure retries | Disabled |
 
 ### Button Area
 
@@ -166,6 +166,7 @@ http://192.168.1.1:12345/udp/239.49.2.{[1-100]}:6000
 
 | Scenario | Recommended | Description |
 |----------|-------------|-------------|
+| Multicast / HTTP multicast proxy | 1 | Recommended for complete results |
 | LAN + High-performance server | 16-32 | Server can handle high concurrency |
 | LAN + Normal server | 8-16 | Balance speed and stability |
 | WAN + udpxy | 4-8 | udpxy has limited connections |
@@ -176,7 +177,7 @@ http://192.168.1.1:12345/udp/239.49.2.{[1-100]}:6000
 | Scenario | Recommended | Description |
 |----------|-------------|-------------|
 | LAN direct | 500-1000 | Low network latency |
-| LAN + udpxy | 5000 | Wait at least 5s; probe channels sequentially per proxy |
+| LAN + udpxy | 5000 | Wait at least 5s; 1 thread is recommended for multicast |
 | WAN | 5000-10000 | High network latency |
 | Uncertain | 10000 | No timeout limit |
 
@@ -198,15 +199,18 @@ Video width and height must both be positive before a result counts as successfu
 
 ### Fine Scan
 
-By default, timeouts, HTTP 5xx responses, transient I/O errors and incomplete video
-parameters are retried once. Fine Scan permits two retries. Retries wait 500ms and
+With Fine Scan disabled, each address is probed once without retries. Fine Scan permits
+two retries (three attempts total) for timeouts, HTTP 5xx responses, transient I/O errors
+and incomplete video parameters. Retries wait 500ms and
 1000ms respectively and increase the I/O timeout instead of halving it.
 Permanent errors such as HTTP 404 or failed authentication are not retried.
 Cancellation interrupts both probing and retry waits.
 
-HTTP multicast URLs using `/udp/` or `/rtp/` share a single probe slot per scheme,
-host and port. Different proxies and direct multicast streams still share the global
-thread limit. Probe logs include the stage, error code and elapsed time per stage.
+All addresses, including channels on the same HTTP multicast proxy, share the configured
+global thread limit. When starting a scan, templates or files containing HTTP multicast
+proxy URLs or direct UDP/RTP multicast trigger a warning if the thread count is not 1.
+Confirming keeps the selected thread count; canceling preserves previous results.
+Probe logs include the stage, error code and elapsed time per stage.
 
 ## 📊 Result Format
 
@@ -322,5 +326,6 @@ After importing, you can export to:
 
 ---
 
-**Version**: TVMC v2.2.1  
-**Updated**: 2026-07-15
+**Version**: TVMC v2.3
+
+**Updated**: 2026-12-09

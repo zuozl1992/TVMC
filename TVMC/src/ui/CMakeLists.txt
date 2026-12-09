@@ -4,6 +4,7 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
 add_library(iptv_ui STATIC
+    file_paths.h
     manager_backend.h
     manager_backend.cpp
     scanner_backend.h

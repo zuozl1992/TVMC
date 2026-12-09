@@ -68,7 +68,7 @@ void ScannerStreamProbe::run()
     const bool proxy = !FfmpegUtils::httpMulticastEndpoint(m_url).isEmpty();
     //实测HTTP组播代理首字节可能超过500ms；I/O超时不能兼作整次探测预算。
     int timeout = proxy ? qMax(m_timeout, 5000) : m_timeout;
-    const int retries = m_slowScan ? m_retryCount : 1;
+    const int retries = m_slowScan ? m_retryCount : 0;
     for (int attempt = 0; attempt <= retries; ++attempt) {
         if (m_cancelled.load(std::memory_order_relaxed))
             return;

@@ -159,35 +159,43 @@ private slots:
         QVERIFY(!service.isRunning());
     }
 
-    void scanSerializesEachHttpMulticastProxy()
+    void scanHttpMulticastUsesConfiguredConcurrency_data()
     {
+        QTest::addColumn<int>("threadMax");
+        QTest::newRow("one-thread") << 1;
+        QTest::newRow("three-threads") << 3;
+        QTest::newRow("eight-threads") << 8;
+    }
+
+    void scanHttpMulticastUsesConfiguredConcurrency()
+    {
+        QFETCH(int, threadMax);
         FakeProbe::active = 0;
         FakeProbe::maximum = 0;
-        FakeProbe::delayMs = 50;
+        FakeProbe::delayMs = 100;
         FakeProbe::endpointActive.clear();
         FakeProbe::endpointMaximum.clear();
         FakeScanService service;
         QStringList urls;
-        //连续排列同一个代理的地址，第二个代理仍应获得并发名额。
+        //同一代理的多个频道也应使用所设置的并发名额。
         for (const QString &host : {QStringLiteral("proxy-a.test"), QStringLiteral("proxy-b.test")}) {
             for (int i = 1; i <= 5; ++i)
                 urls << QStringLiteral("http://%1:1234/udp/239.1.1.%2:8000?fcc=example")
                             .arg(host).arg(i);
         }
         service.setUrlList(urls);
-        service.setThreadMax(8);
+        service.setThreadMax(threadMax);
         QSignalSpy finished(&service, &Iptv::Logic::ScanService::scanFinished);
         QSignalSpy results(&service, &Iptv::Logic::ScanService::scanResult);
         service.start();
         QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 3000);
         QCOMPARE(results.size(), urls.size());
         QCOMPARE(FakeProbe::endpointMaximum.size(), 2);
-        for (int maximum : FakeProbe::endpointMaximum)
-            QCOMPARE(maximum, 1);
-        QVERIFY(FakeProbe::maximum.load() >= 2);
-        QVERIFY(FakeProbe::maximum.load() <= 8);
+        QCOMPARE(FakeProbe::maximum.load(), threadMax);
+        QCOMPARE(FakeProbe::endpointMaximum.value("http|proxy-a.test|1234"),
+                 qMin(threadMax, 5));
 
-        //重复启动必须重新建立待扫描队列并清理端点占用状态。
+        //重复启动必须重新建立待扫描队列。
         service.start();
         QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 2, 3000);
         QCOMPARE(results.size(), 2 * urls.size());

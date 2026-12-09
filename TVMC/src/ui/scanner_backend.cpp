@@ -3,10 +3,14 @@
 #include "logic/scan_service.h"
 #include "logic/url_builder.h"
 #include "core/config/appconfig.h"
+#include "multimedia/ffmpeg_utils.h"
 
 #include <QFile>
+#include <QHostAddress>
 #include <QTextStream>
 #include <QDebug>
+#include <QUrl>
+#include <algorithm>
 
 namespace Iptv::Ui {
 
@@ -66,7 +70,7 @@ void ScannerBackend::initialize()
     loadConfig();
 }
 
-void ScannerBackend::startScan(const QString &urlInput, bool useUrl)
+void ScannerBackend::startScan(const QString &urlInput, bool useUrl, bool multicastConfirmed)
 {
     if (m_scanning || m_scanService->isRunning())
         return;
@@ -79,6 +83,20 @@ void ScannerBackend::startScan(const QString &urlInput, bool useUrl)
         urls = Logic::UrlBuilder::expandFromFile(urlInput);
 
     if (urls.isEmpty()) {
+        return;
+    }
+
+    if (m_threadMax != 1 && !multicastConfirmed
+        && std::any_of(urls.cbegin(), urls.cend(), [](const QString &url) {
+            if (!Multimedia::FfmpegUtils::httpMulticastEndpoint(url).isEmpty())
+                return true;
+            const QUrl parsed(url);
+            const QString scheme = parsed.scheme().toLower();
+            return (scheme == "udp" || scheme == "rtp")
+                   && QHostAddress(parsed.host()).isMulticast();
+        })) {
+        //用户确认前保留上次结果，也不启动任何探测连接。
+        emit multicastScanWarning(urlInput, useUrl);
         return;
     }
 

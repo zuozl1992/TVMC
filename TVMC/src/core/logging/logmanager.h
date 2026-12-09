@@ -23,6 +23,9 @@ public:
     /** @brief 获取当前日志文件路径 */
     static QString logFilePath();
 
+    /** @brief 将当前及历史.log文件打包到指定目录，返回ZIP路径；失败返回空并填写错误。 */
+    static QString exportArchive(const QString &directory, QString *error = nullptr);
+
 private:
     static void messageHandler(QtMsgType type, const QMessageLogContext &context, const QString &msg);
     static QString s_logFilePath;   ///< 日志文件路径

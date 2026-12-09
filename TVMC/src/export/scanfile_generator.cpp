@@ -22,7 +22,9 @@ bool ScanFileGenerator::generate(const QString &path, const QStringList &testUrl
         if (opts.fccEnabled && !opts.fccUrl.isEmpty()) {
             stream << "?fcc=" << opts.fccUrl;
         }
-        stream << "\r\n";
+        // QFile is opened in text mode; writing LF lets Qt produce the
+        // platform-native line ending without doubling CR on Windows.
+        stream << '\n';
     }
     
     //写入待扫描的IP地址
@@ -31,7 +33,7 @@ bool ScanFileGenerator::generate(const QString &path, const QStringList &testUrl
         if (opts.fccEnabled && !opts.fccUrl.isEmpty()) {
             stream << "?fcc=" << opts.fccUrl;
         }
-        stream << "\r\n";
+        stream << '\n';
     }
     
     file.close();

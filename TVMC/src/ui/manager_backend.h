@@ -6,6 +6,7 @@
 #include <QPixmap>
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 #include <QSqlQueryModel>
 #include <QSqlTableModel>
 #include "models/check_list_model.h"
@@ -181,6 +182,7 @@ public:
     Q_INVOKABLE void exportM3u(const QString &filePath);
     Q_INVOKABLE void exportTxt(const QString &filePath);
     Q_INVOKABLE void exportExcel(const QString &filePath);
+    Q_INVOKABLE QVariantMap exportLogs(const QString &directory);
 
     //流检测
     Q_INVOKABLE void startCheck(bool normalType, bool orderByIp);
