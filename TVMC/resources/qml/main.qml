@@ -17,6 +17,93 @@ ApplicationWindow {
     Material.primary: "#1976D2"
     Material.accent: "#FF6F00"
 
+    Connections {
+        target: updateService
+        function onUpdateFound() { updateDialog.open() }
+    }
+
+    Dialog {
+        id: updateDialog
+        objectName: "updateDialog"
+        title: qsTr("软件更新")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(root.width - 32, 580)
+        height: Math.min(root.height - 48, 460)
+        standardButtons: Dialog.Close
+
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("当前版本：%1").arg(updateService.currentVersion)
+                font.pixelSize: 12
+            }
+            Label {
+                Layout.fillWidth: true
+                text: updateService.statusText
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                font.pixelSize: 12
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                TextArea {
+                    text: updateService.releaseNotes
+                    textFormat: TextEdit.PlainText
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: TextEdit.Wrap
+                    font.pixelSize: 12
+                }
+            }
+            ProgressBar {
+                Layout.fillWidth: true
+                visible: updateService.downloading
+                value: updateService.progress
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: updateService.downloading
+                text: qsTr("下载进度：%1%").arg(Math.floor(updateService.progress * 100))
+                font.pixelSize: 12
+            }
+            TextArea {
+                Layout.fillWidth: true
+                visible: updateService.downloadedFile.length > 0
+                text: qsTr("下载文件：%1").arg(updateService.downloadedFile)
+                textFormat: TextEdit.PlainText
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.WrapAnywhere
+                font.pixelSize: 12
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                IptvSmallButton {
+                    objectName: "downloadUpdateButton"
+                    text: qsTr("下载更新")
+                    visible: updateService.available && updateService.downloadedFile.length === 0
+                    enabled: !updateService.busy
+                    onClicked: updateService.downloadUpdate()
+                }
+                IptvSmallButton {
+                    text: qsTr("取消")
+                    visible: updateService.busy
+                    onClicked: updateService.cancel()
+                }
+                IptvSmallButton {
+                    text: qsTr("打开下载目录")
+                    visible: updateService.downloadedFile.length > 0
+                    onClicked: updateService.openDownloadFolder()
+                }
+            }
+        }
+    }
+
     //确认退出对话框
     Dialog {
         id: confirmExitDialog

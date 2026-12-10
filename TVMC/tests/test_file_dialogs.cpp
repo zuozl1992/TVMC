@@ -13,6 +13,7 @@
 #include <QRegularExpression>
 #include <QTranslator>
 #include <QSettings>
+#include <QDesktopServices>
 #include <memory>
 
 #include "core/config/appconfig.h"
@@ -24,6 +25,8 @@
 #include "ui/setup_helper.h"
 #include "ui/frame_image_provider.h"
 #include "ui/logo_image_provider.h"
+#include "network/update_service.h"
+#include "update_fixture.h"
 
 class TestFileDialogs : public QObject
 {
@@ -54,6 +57,9 @@ class TestFileDialogs : public QObject
         return m_warnings.filter(QStringLiteral("Binding loop"));
     }
 
+public slots:
+    void recordOpenedFolder(const QUrl &url) { m_openedFolders.append(url); }
+
 private slots:
     void initTestCase()
     {
@@ -63,6 +69,8 @@ private slots:
 
     void init()
     {
+        m_openedFolders.clear();
+        QDesktopServices::setUrlHandler("file", this, "recordOpenedFolder");
         m_temp = std::make_unique<QTemporaryDir>();
         QVERIFY(m_temp->isValid());
         const QString config = m_temp->filePath("config.ini");
@@ -79,6 +87,11 @@ private slots:
         }
         m_backend = std::make_unique<Iptv::Ui::ManagerBackend>();
         m_scanner = std::make_unique<Iptv::Ui::ScannerBackend>();
+        m_updateFixture = std::make_unique<UpdateFixture>();
+        QVERIFY(m_updateFixture->server.isListening());
+        m_updater = std::make_unique<Iptv::Network::UpdateService>(
+            QUrl("https://updates.test/latest"), "2.3.0", "macos", "arm64",
+            &m_updateFixture->network);
         m_language = std::make_unique<Iptv::Ui::LanguageManager>(qGuiApp);
         m_engine = std::make_unique<QQmlApplicationEngine>();
         auto *frame = new Iptv::Ui::FrameImageProvider;
@@ -98,6 +111,7 @@ private slots:
         auto *context = m_engine->rootContext();
         context->setContextProperty("backend", m_backend.get());
         context->setContextProperty("scannerBackend", m_scanner.get());
+        context->setContextProperty("updateService", m_updater.get());
         context->setContextProperty("languageManager", m_language.get());
         context->setContextProperty("filePaths", &m_filePaths);
         context->setContextProperty("configPath", config);
@@ -109,13 +123,48 @@ private slots:
 
     void cleanup()
     {
+        QDesktopServices::unsetUrlHandler("file");
         m_root = nullptr;
         m_engine.reset();
         m_language.reset();
         m_scanner.reset();
+        m_updater.reset();
+        m_updateFixture.reset();
         m_backend.reset();
         m_temp.reset();
         m_englishTranslator.reset();
+    }
+
+    void updateInterface_data()
+    {
+        QTest::addColumn<bool>("english");
+        QTest::newRow("chinese") << false;
+        QTest::newRow("english") << true;
+    }
+
+    void updateInterface()
+    {
+        QFETCH(bool, english);
+        QObject *dialog = qmlObject(m_root, "updateDialog");
+        QVERIFY(dialog);
+        QObject *check = m_root->findChild<QObject *>("checkUpdateButton");
+        QObject *download = dialog->findChild<QObject *>("downloadUpdateButton");
+        QVERIFY(check); QVERIFY(download);
+        QCOMPARE(dialog->property("title").toString(),
+                 english ? QStringLiteral("Software Update") : QStringLiteral("软件更新"));
+        QVERIFY(QMetaObject::invokeMethod(check, "clicked"));
+        QTRY_VERIFY(m_updater->available());
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(download->property("visible").toBool());
+        QCOMPARE(download->property("text").toString(),
+                 english ? QStringLiteral("Download Update") : QStringLiteral("下载更新"));
+        QVERIFY(QMetaObject::invokeMethod(download, "clicked"));
+        QTRY_VERIFY(!m_updater->busy());
+        QVERIFY2(!m_updater->downloadedFile().isEmpty(), qPrintable(m_updater->statusText()));
+        QCOMPARE(m_openedFolders, QList<QUrl>{QUrl::fromLocalFile(QFileInfo(m_updater->downloadedFile()).absolutePath())});
+        QVERIFY(!download->property("visible").toBool());
+        QVERIFY(QDir(QFileInfo(m_updater->downloadedFile()).absolutePath()).removeRecursively());
+        QVERIFY2(m_warnings.isEmpty(), qPrintable(m_warnings.join('\n')));
     }
 
     void englishInterface()
@@ -537,6 +586,7 @@ private slots:
     }
 
 private:
+    QList<QUrl> m_openedFolders;
     std::unique_ptr<QTranslator> m_englishTranslator;
     std::unique_ptr<QTemporaryDir> m_temp;
     std::unique_ptr<Iptv::Ui::ManagerBackend> m_backend;
@@ -544,6 +594,8 @@ private:
     std::unique_ptr<Iptv::Ui::LanguageManager> m_language;
     std::unique_ptr<QQmlApplicationEngine> m_engine;
     QObject *m_root = nullptr;
+    std::unique_ptr<Iptv::Network::UpdateService> m_updater;
+    std::unique_ptr<UpdateFixture> m_updateFixture;
     QStringList m_warnings;
     Iptv::Ui::FilePaths m_filePaths;
 };

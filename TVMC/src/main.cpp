@@ -8,6 +8,7 @@
 #include "ui/logo_image_provider.h"
 #include "ui/setup_helper.h"
 #include "ui/file_paths.h"
+#include "network/update_service.h"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -17,6 +18,7 @@
 #include <QLocale>
 #include <QStandardPaths>
 #include <QDebug>
+#include <QTimer>
 
 int main(int argc, char *argv[])
 {
@@ -24,7 +26,7 @@ int main(int argc, char *argv[])
     Iptv::Ui::FilePaths filePaths;
 
     app.setApplicationName("TVMC");
-    app.setApplicationVersion("2.3");
+    app.setApplicationVersion(QStringLiteral(TVMC_VERSION));
     app.setOrganizationName("TVMC");
 
     //设置Material样式
@@ -68,6 +70,7 @@ int main(int argc, char *argv[])
 
         //创建Scanner后端
         Iptv::Ui::ScannerBackend scannerBackend;
+        Iptv::Network::UpdateService updateService;
 
         //创建QML引擎
         QQmlApplicationEngine engine;
@@ -85,6 +88,7 @@ int main(int argc, char *argv[])
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("filePaths", &filePaths);
         engine.rootContext()->setContextProperty("scannerBackend", &scannerBackend);
+        engine.rootContext()->setContextProperty("updateService", &updateService);
         engine.rootContext()->setContextProperty("languageManager", &languageManager);
         engine.rootContext()->setContextProperty("configPath", configPath);
         engine.rootContext()->setContextProperty("dbPath", dbPath);
@@ -98,6 +102,7 @@ int main(int argc, char *argv[])
         }
 
         qInfo() << "Application started with QML.";
+        QTimer::singleShot(3000, &updateService, &Iptv::Network::UpdateService::checkForUpdates);
         return app.exec();
 
     } else {

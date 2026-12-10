@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.19)
-project(TVMC VERSION 2.3 LANGUAGES CXX)
+project(TVMC VERSION 2.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -39,6 +39,7 @@ qt_add_executable(TVMC
     src/main.cpp
     resources/dbrec.qrc
 )
+target_compile_definitions(TVMC PRIVATE TVMC_VERSION="${PROJECT_VERSION}")
 
 # App icon
 if(APPLE)

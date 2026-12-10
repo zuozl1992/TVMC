@@ -293,6 +293,34 @@ Scan IPTV streaming URLs in batches.
         <source>CSV(*.csv)</source>
         <translation>CSV Files (*.csv)</translation>
     </message>
+    <message>
+        <source>软件更新</source>
+        <translation>Software Update</translation>
+    </message>
+    <message>
+        <source>当前版本：%1</source>
+        <translation>Current version: %1</translation>
+    </message>
+    <message>
+        <source>下载进度：%1%</source>
+        <translation>Download progress: %1%</translation>
+    </message>
+    <message>
+        <source>下载文件：%1</source>
+        <translation>Downloaded file: %1</translation>
+    </message>
+    <message>
+        <source>下载更新</source>
+        <translation>Download Update</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>打开下载目录</source>
+        <translation>Open Download Folder</translation>
+    </message>
 </context>
 <context>
     <name>BrowseTab</name>
@@ -744,6 +772,22 @@ Scan IPTV streaming URLs in batches.
     <message>
         <source>测试</source>
         <translation>Test</translation>
+    </message>
+    <message>
+        <source>软件更新</source>
+        <translation>Software Update</translation>
+    </message>
+    <message>
+        <source>当前版本：%1</source>
+        <translation>Current version: %1</translation>
+    </message>
+    <message>
+        <source>检查更新</source>
+        <translation>Check for Updates</translation>
+    </message>
+    <message>
+        <source>查看更新</source>
+        <translation>View Update</translation>
     </message>
 </context>
 <context>
@@ -1308,6 +1352,101 @@ Manage server URLs and export settings.
     <message>
         <source>类型</source>
         <translation>Type</translation>
+    </message>
+</context>
+<context>
+    <name>Iptv::Network::UpdateService</name>
+    <message>
+        <source>尚未检查更新</source>
+        <translation>Updates not checked yet</translation>
+    </message>
+    <message>
+        <source>更新请求超时，请重试。</source>
+        <translation>The update request timed out. Please try again.</translation>
+    </message>
+    <message>
+        <source>更新源或当前版本号无效。</source>
+        <translation>Invalid update source or current version.</translation>
+    </message>
+    <message>
+        <source>正在检查更新…</source>
+        <translation>Checking for updates…</translation>
+    </message>
+    <message>
+        <source>更新清单地址无效，必须使用 HTTPS。</source>
+        <translation>Invalid update manifest URL. HTTPS is required.</translation>
+    </message>
+    <message>
+        <source>更新清单过大或格式无效。</source>
+        <translation>The update manifest is too large or invalid.</translation>
+    </message>
+    <message>
+        <source>检查更新失败：%1</source>
+        <translation>Failed to check for updates: %1</translation>
+    </message>
+    <message>
+        <source>远程发行版不是有效的正式版本。</source>
+        <translation>The remote release is not a valid stable version.</translation>
+    </message>
+    <message>
+        <source>当前已是最新版本（%1）。</source>
+        <translation>You are up to date (%1).</translation>
+    </message>
+    <message>
+        <source>新版本尚未提供 update.json 更新清单。</source>
+        <translation>The new release does not provide an update.json manifest yet.</translation>
+    </message>
+    <message>
+        <source>更新清单与发行版本不一致。</source>
+        <translation>The update manifest does not match the release version.</translation>
+    </message>
+    <message>
+        <source>更新清单中存在重复的平台安装包。</source>
+        <translation>The update manifest contains duplicate packages for this platform.</translation>
+    </message>
+    <message>
+        <source>更新安装包信息无效。</source>
+        <translation>Invalid update package information.</translation>
+    </message>
+    <message>
+        <source>新版本没有适用于当前平台的安装包（%1/%2）。</source>
+        <translation>No update package is available for this platform (%1/%2).</translation>
+    </message>
+    <message>
+        <source>发现新版本 %1。</source>
+        <translation>New version %1 is available.</translation>
+    </message>
+    <message>
+        <source>无法在临时文件夹中创建更新文件：%1</source>
+        <translation>Cannot create the update file in the temporary folder: %1</translation>
+    </message>
+    <message>
+        <source>正在下载更新…</source>
+        <translation>Downloading update…</translation>
+    </message>
+    <message>
+        <source>下载更新失败：%1</source>
+        <translation>Failed to download the update: %1</translation>
+    </message>
+    <message>
+        <source>更新文件大小或 SHA-256 校验失败，请重新下载。</source>
+        <translation>The update file failed size or SHA-256 verification. Please download it again.</translation>
+    </message>
+    <message>
+        <source>无法保存更新文件：%1</source>
+        <translation>Cannot save the update file: %1</translation>
+    </message>
+    <message>
+        <source>更新已下载并通过校验。</source>
+        <translation>The update has been downloaded and verified.</translation>
+    </message>
+    <message>
+        <source>已取消更新操作。</source>
+        <translation>Update operation cancelled.</translation>
+    </message>
+    <message>
+        <source>无法打开下载目录，请根据文件路径手动打开。</source>
+        <translation>Cannot open the download folder. Please open the file location manually.</translation>
     </message>
 </context>
 </TS>

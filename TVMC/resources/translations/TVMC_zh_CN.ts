@@ -293,6 +293,34 @@
         <source>CSV(*.csv)</source>
         <translation>CSV(*.csv)</translation>
     </message>
+    <message>
+        <source>软件更新</source>
+        <translation>软件更新</translation>
+    </message>
+    <message>
+        <source>当前版本：%1</source>
+        <translation>当前版本：%1</translation>
+    </message>
+    <message>
+        <source>下载进度：%1%</source>
+        <translation>下载进度：%1%</translation>
+    </message>
+    <message>
+        <source>下载文件：%1</source>
+        <translation>下载文件：%1</translation>
+    </message>
+    <message>
+        <source>下载更新</source>
+        <translation>下载更新</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>打开下载目录</source>
+        <translation>打开下载目录</translation>
+    </message>
 </context>
 <context>
     <name>BrowseTab</name>
@@ -744,6 +772,22 @@
     <message>
         <source>测试</source>
         <translation>测试</translation>
+    </message>
+    <message>
+        <source>软件更新</source>
+        <translation>软件更新</translation>
+    </message>
+    <message>
+        <source>当前版本：%1</source>
+        <translation>当前版本：%1</translation>
+    </message>
+    <message>
+        <source>检查更新</source>
+        <translation>检查更新</translation>
+    </message>
+    <message>
+        <source>查看更新</source>
+        <translation>查看更新</translation>
     </message>
 </context>
 <context>
@@ -1308,6 +1352,101 @@
     <message>
         <source>类型</source>
         <translation>类型</translation>
+    </message>
+</context>
+<context>
+    <name>Iptv::Network::UpdateService</name>
+    <message>
+        <source>尚未检查更新</source>
+        <translation>尚未检查更新</translation>
+    </message>
+    <message>
+        <source>更新请求超时，请重试。</source>
+        <translation>更新请求超时，请重试。</translation>
+    </message>
+    <message>
+        <source>更新源或当前版本号无效。</source>
+        <translation>更新源或当前版本号无效。</translation>
+    </message>
+    <message>
+        <source>正在检查更新…</source>
+        <translation>正在检查更新…</translation>
+    </message>
+    <message>
+        <source>更新清单地址无效，必须使用 HTTPS。</source>
+        <translation>更新清单地址无效，必须使用 HTTPS。</translation>
+    </message>
+    <message>
+        <source>更新清单过大或格式无效。</source>
+        <translation>更新清单过大或格式无效。</translation>
+    </message>
+    <message>
+        <source>检查更新失败：%1</source>
+        <translation>检查更新失败：%1</translation>
+    </message>
+    <message>
+        <source>远程发行版不是有效的正式版本。</source>
+        <translation>远程发行版不是有效的正式版本。</translation>
+    </message>
+    <message>
+        <source>当前已是最新版本（%1）。</source>
+        <translation>当前已是最新版本（%1）。</translation>
+    </message>
+    <message>
+        <source>新版本尚未提供 update.json 更新清单。</source>
+        <translation>新版本尚未提供 update.json 更新清单。</translation>
+    </message>
+    <message>
+        <source>更新清单与发行版本不一致。</source>
+        <translation>更新清单与发行版本不一致。</translation>
+    </message>
+    <message>
+        <source>更新清单中存在重复的平台安装包。</source>
+        <translation>更新清单中存在重复的平台安装包。</translation>
+    </message>
+    <message>
+        <source>更新安装包信息无效。</source>
+        <translation>更新安装包信息无效。</translation>
+    </message>
+    <message>
+        <source>新版本没有适用于当前平台的安装包（%1/%2）。</source>
+        <translation>新版本没有适用于当前平台的安装包（%1/%2）。</translation>
+    </message>
+    <message>
+        <source>发现新版本 %1。</source>
+        <translation>发现新版本 %1。</translation>
+    </message>
+    <message>
+        <source>无法在临时文件夹中创建更新文件：%1</source>
+        <translation>无法在临时文件夹中创建更新文件：%1</translation>
+    </message>
+    <message>
+        <source>正在下载更新…</source>
+        <translation>正在下载更新…</translation>
+    </message>
+    <message>
+        <source>下载更新失败：%1</source>
+        <translation>下载更新失败：%1</translation>
+    </message>
+    <message>
+        <source>更新文件大小或 SHA-256 校验失败，请重新下载。</source>
+        <translation>更新文件大小或 SHA-256 校验失败，请重新下载。</translation>
+    </message>
+    <message>
+        <source>无法保存更新文件：%1</source>
+        <translation>无法保存更新文件：%1</translation>
+    </message>
+    <message>
+        <source>更新已下载并通过校验。</source>
+        <translation>更新已下载并通过校验。</translation>
+    </message>
+    <message>
+        <source>已取消更新操作。</source>
+        <translation>已取消更新操作。</translation>
+    </message>
+    <message>
+        <source>无法打开下载目录，请根据文件路径手动打开。</source>
+        <translation>无法打开下载目录，请根据文件路径手动打开。</translation>
     </message>
 </context>
 </TS>

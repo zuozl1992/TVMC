@@ -92,6 +92,43 @@ Item {
                 width: settingsTab.width - 8
                 spacing: 6
 
+                GroupBox {
+                    Layout.fillWidth: true
+                    title: qsTr("软件更新")
+                    font.pixelSize: 11
+
+                    RowLayout {
+                        width: parent.width
+                        spacing: 8
+                        Label {
+                            text: qsTr("当前版本：%1").arg(updateService.currentVersion)
+                            font.pixelSize: 11
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: updateService.statusText
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            font.pixelSize: 11
+                        }
+                        IptvSmallButton {
+                            objectName: "checkUpdateButton"
+                            text: qsTr("检查更新")
+                            enabled: !updateService.busy
+                            onClicked: {
+                                updateDialog.open()
+                                updateService.checkForUpdates()
+                            }
+                        }
+                        IptvSmallButton {
+                            text: qsTr("查看更新")
+                            visible: updateService.available || updateService.busy
+                            onClicked: updateDialog.open()
+                        }
+                    }
+                }
+
                 //服务器配置
                 GroupBox {
                     Layout.fillWidth: true
@@ -161,25 +198,15 @@ Item {
                     title: qsTr("生成扫描文件")
                     font.pixelSize: 11
 
-                    ColumnLayout {
+                    RowLayout {
                         width: parent.width
-                        spacing: 6
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            Label { text: qsTr("组播地址"); font.pixelSize: 11; Layout.preferredWidth: 70 }
-                            TextField { id: leGroupAddress; Layout.fillWidth: true; font.pixelSize: 11; implicitHeight: 24; topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4; onTextChanged: backend.groupAddress = text }
-                            Label { text: qsTr("端口"); font.pixelSize: 11 }
-                            TextField { id: leGroupPort; Layout.fillWidth: true; font.pixelSize: 11; implicitHeight: 24; topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4; onTextChanged: backend.groupPort = text }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            CheckBox { id: cbAddTest; text: qsTr("包含测试"); font.pixelSize: 11; implicitHeight: 24; onCheckedChanged: backend.addTestEnabled = checked }
-                            IptvSmallButton { text: qsTr("生成扫描文件"); onClicked: saveScanFileDialog.open() }
-                        }
+                        spacing: 4
+                        Label { text: qsTr("组播地址"); font.pixelSize: 11; Layout.preferredWidth: 70 }
+                        TextField { id: leGroupAddress; Layout.fillWidth: true; Layout.minimumWidth: 0; font.pixelSize: 11; implicitHeight: 24; topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4; onTextChanged: backend.groupAddress = text }
+                        Label { text: qsTr("端口"); font.pixelSize: 11 }
+                        TextField { id: leGroupPort; Layout.preferredWidth: 80; Layout.minimumWidth: 50; font.pixelSize: 11; implicitHeight: 24; topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4; onTextChanged: backend.groupPort = text }
+                        CheckBox { id: cbAddTest; text: qsTr("包含测试"); font.pixelSize: 11; implicitHeight: 24; onCheckedChanged: backend.addTestEnabled = checked }
+                        IptvSmallButton { text: qsTr("生成扫描文件"); onClicked: saveScanFileDialog.open() }
                     }
                 }
 

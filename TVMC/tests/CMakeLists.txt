@@ -1,5 +1,9 @@
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
+add_executable(test_update_service test_update_service.cpp)
+target_link_libraries(test_update_service PRIVATE Qt::Test iptv_network)
+add_test(NAME update_service COMMAND test_update_service)
+
 add_executable(test_channel_workflows test_channel_workflows.cpp)
 target_link_libraries(test_channel_workflows PRIVATE
     Qt::Core Qt::Network Qt::Sql Qt::Test iptv_core iptv_database iptv_logic iptv_ui)
