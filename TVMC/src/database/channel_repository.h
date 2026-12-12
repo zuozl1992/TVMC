@@ -43,6 +43,9 @@ public:
     /** @brief 删除频道 */
     bool deleteChannel(int id);
 
+    /** @brief 在同一事务中迁移所有信号源到目标频道，并删除原频道 */
+    bool mergeChannels(int sourceId, int targetId);
+
     /** @brief 删除所有频道 */
     bool deleteAll();
 

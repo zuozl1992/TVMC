@@ -39,6 +39,7 @@ signals:
     void scanProgress(int pos, int total, int okCount, int errorCount);
     void scanResult(const Multimedia::StreamInfo &info);
     void currentUrlChanged(const QString &url);
+    void currentStageChanged(const QString &url, const QString &stage);
     void scanFinished();
     void scanStopped();
 

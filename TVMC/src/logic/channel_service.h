@@ -54,6 +54,9 @@ public:
      *  @return 是否删除成功 */
     bool removeSource(const QString &ip);
 
+    /** @brief 按数据库ID删除信号源 */
+    bool removeSourceById(int id);
+
     /** @brief 删除所有信号源 */
     bool removeAllSources();
 
@@ -62,22 +65,22 @@ public:
 
     /** @brief 从文件导入频道数据（根据扩展名自动识别格式）
      *  @param filePath 文件路径
-     *  @return 导入的记录数，失败返回-1 */
+     *  @return 成功处理的记录数（含保留的重复源），失败返回-1 */
     int importFromFile(const QString &filePath);
 
     /** @brief 从MC文件导入频道数据（自定义格式）
      *  @param filePath MC文件路径
-     *  @return 导入的记录数，失败返回-1 */
+     *  @return 成功处理的记录数（含保留的重复源），失败返回-1 */
     int importFromMc(const QString &filePath);
 
     /** @brief 从M3U文件导入频道数据
      *  @param filePath M3U文件路径
-     *  @return 导入的记录数，失败返回-1 */
+     *  @return 成功处理的记录数（含保留的重复源），失败返回-1 */
     int importFromM3u(const QString &filePath);
 
     /** @brief 从TXT文件导入频道数据（播放列表格式）
      *  @param filePath TXT文件路径
-     *  @return 导入的记录数，失败返回-1 */
+     *  @return 成功处理的记录数（含保留的重复源），失败返回-1 */
     int importFromTxt(const QString &filePath);
 
     /** @brief 构建指定分组的频道列表
@@ -93,6 +96,10 @@ public:
     QHash<QString, QJsonArray> buildGroupedLists(const QStringList &groups);
 
 private:
+    /** @brief 导入时只插入新源，重复源保持原样并视为已处理 */
+    bool importSource(const QString &name, const QString &group,
+                      Database::TvSource source);
+
     Database::ChannelRepository *m_channelRepo; ///< 频道数据仓库
     Database::SourceRepository *m_sourceRepo;   ///< 信号源数据仓库
     GuideManager *m_guideManager;               ///< 频道指南管理器

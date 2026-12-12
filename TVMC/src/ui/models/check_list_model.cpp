@@ -25,8 +25,11 @@ QVariant CheckListModel::data(const QModelIndex &index, int role) const
     QString type = Multimedia::FfmpegUtils::sourceTypeName(obj.value("type").toInt());
     if (obj.value("hlg").toInt() == 1)
         type += QStringLiteral("(HLG)");
-    QString ip = obj.value("ip").toString();
-    int port = obj.value("port").toInt();
+    const QString sourceUrl = obj.value("source_url").toString();
+    const QString address = sourceUrl.isEmpty() || (obj.value("source_url_converted").toBool()
+                                                  && !obj.value("ip").toString().isEmpty())
+        ? QString("%1:%2").arg(obj.value("ip").toString()).arg(obj.value("port").toInt())
+        : sourceUrl;
 
     switch (role) {
     case BracketRole:
@@ -36,14 +39,13 @@ QVariant CheckListModel::data(const QModelIndex &index, int role) const
     case TypeRole:
         return type;
     case IpPortRole:
-        return QString("%1:%2").arg(ip).arg(port);
+        return address;
     case FullTextRole:
-        return QString("[%1] %2 | %3 | %4:%5")
+        return QString("[%1] %2 | %3 | %4")
             .arg(index.row() + 1, 3, 10, QChar(' '))
             .arg(name, -15)
             .arg(type, -4)
-            .arg(ip)
-            .arg(port);
+            .arg(address);
     }
 
     return {};

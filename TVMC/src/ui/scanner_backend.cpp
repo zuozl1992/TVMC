@@ -6,10 +6,8 @@
 #include "multimedia/ffmpeg_utils.h"
 
 #include <QFile>
-#include <QHostAddress>
 #include <QTextStream>
 #include <QDebug>
-#include <QUrl>
 #include <algorithm>
 
 namespace Iptv::Ui {
@@ -29,6 +27,12 @@ ScannerBackend::ScannerBackend(QObject *parent)
             this, &ScannerBackend::onScanProgress);
     connect(m_scanService, &Logic::ScanService::currentUrlChanged,
             this, &ScannerBackend::onCurrentUrlChanged);
+    connect(m_scanService, &Logic::ScanService::currentStageChanged,
+            this, [this](const QString &url, const QString &stage) {
+        m_currentUrl = QStringLiteral("%1 — %2").arg(url,
+            stage == QLatin1String("packet_detection") ? tr("等待数据包") : tr("获取媒体信息"));
+        emit statusTextChanged();
+    });
     connect(m_scanService, &Logic::ScanService::scanFinished,
             this, &ScannerBackend::onScanFinished);
     connect(m_scanService, &Logic::ScanService::scanStopped,
@@ -57,8 +61,6 @@ int ScannerBackend::timeout() const { return m_timeout; }
 void ScannerBackend::setTimeout(int ms) { if (m_timeout != ms) { m_timeout = ms; emit configChanged(); saveConfig(); } }
 bool ScannerBackend::autoStep() const { return m_autoStep; }
 void ScannerBackend::setAutoStep(bool enabled) { if (m_autoStep != enabled) { m_autoStep = enabled; emit configChanged(); saveConfig(); } }
-bool ScannerBackend::addTs() const { return m_addTs; }
-void ScannerBackend::setAddTs(bool enabled) { if (m_addTs != enabled) { m_addTs = enabled; emit configChanged(); saveConfig(); } }
 bool ScannerBackend::slowScan() const { return m_slowScan; }
 void ScannerBackend::setSlowScan(bool enabled) { if (m_slowScan != enabled) { m_slowScan = enabled; emit configChanged(); saveConfig(); } }
 bool ScannerBackend::useUrl() const { return m_useUrl; }
@@ -88,12 +90,8 @@ void ScannerBackend::startScan(const QString &urlInput, bool useUrl, bool multic
 
     if (m_threadMax != 1 && !multicastConfirmed
         && std::any_of(urls.cbegin(), urls.cend(), [](const QString &url) {
-            if (!Multimedia::FfmpegUtils::httpMulticastEndpoint(url).isEmpty())
-                return true;
-            const QUrl parsed(url);
-            const QString scheme = parsed.scheme().toLower();
-            return (scheme == "udp" || scheme == "rtp")
-                   && QHostAddress(parsed.host()).isMulticast();
+            //只有 http://host/(rtp|udp|http|rtsp)/... 这种代理形式提示。
+            return Multimedia::FfmpegUtils::shouldWarnForHttpProxyScan(url);
         })) {
         //用户确认前保留上次结果，也不启动任何探测连接。
         emit multicastScanWarning(urlInput, useUrl);
@@ -170,7 +168,6 @@ void ScannerBackend::loadConfig()
     m_threadMax = config->threadMax();
     m_timeout = config->timeout();
     m_autoStep = config->autoStep();
-    m_addTs = config->addTs();
     m_slowScan = config->slowScan();
     m_useUrl = config->useUrl();
     emit configChanged();
@@ -187,7 +184,6 @@ void ScannerBackend::saveConfig()
     config->setThreadMax(m_threadMax);
     config->setTimeout(m_timeout);
     config->setAutoStep(m_autoStep);
-    config->setAddTs(m_addTs);
     config->setSlowScan(m_slowScan);
     config->setUseUrl(m_useUrl);
 }
@@ -199,7 +195,6 @@ void ScannerBackend::restoreDefaults()
     m_threadMax = 8;
     m_timeout = 500;
     m_autoStep = false;
-    m_addTs = false;
     m_slowScan = false;
     m_useUrl = true;
     emit configChanged();
@@ -209,11 +204,8 @@ void ScannerBackend::restoreDefaults()
 void ScannerBackend::onScanResult(const QString &url, int width, int height, int fps)
 {
     //格式化扫描结果日志
-    QString log;
-    if (m_addTs)
-        log = QString("待整理 TS %1x%2(%3),%4").arg(width).arg(height).arg(fps).arg(url);
-    else
-        log = QString("%1x%2(%3),%4").arg(width).arg(height).arg(fps).arg(url);
+    const QString log = QString("待整理 TS %1x%2(%3),%4")
+                            .arg(width).arg(height).arg(fps).arg(url);
 
     m_resultList.append(log);
     emit logLineAdded(log);

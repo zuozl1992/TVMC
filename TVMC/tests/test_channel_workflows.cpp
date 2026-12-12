@@ -3,8 +3,12 @@
 #include "core/config/appconfig.h"
 #include "database/channel_repository.h"
 #include "database/schema_manager.h"
+#include "database/source_query.h"
 #include "database/source_repository.h"
+#include "export/m3u_exporter.h"
+#include "export/txt_exporter.h"
 #include "logic/channel_service.h"
+#include "logic/check_service.h"
 #include "logic/guide_manager.h"
 #include "logic/scan_service.h"
 #include "multimedia/scanner_stream_probe.h"
@@ -15,6 +19,8 @@
 #include "xlsxdocument.h"
 
 #include <QFile>
+#include <QDateTime>
+#include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QSqlDatabase>
@@ -24,9 +30,12 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QHash>
+#include <QMap>
 #include <QStandardPaths>
+#include <QScopeGuard>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTimer>
 #include <atomic>
 #include <memory>
 
@@ -95,6 +104,34 @@ class TestChannelWorkflows : public QObject
     Q_OBJECT
 
 private slots:
+    void checkUrlUsesStoredSchemeAndConditionalFcc()
+    {
+        const QString proxy = QStringLiteral("http://proxy.example:25140/");
+        QString error;
+        QCOMPARE(Iptv::Logic::CheckService::buildUrl(
+                     "https://origin.example/live.m3u8?token=a%2Bb&x=1", false,
+                     proxy, true, "fcc.example:15970", &error),
+                 QStringLiteral("https://origin.example/live.m3u8?token=a%2Bb&x=1"));
+        QVERIFY(error.isEmpty());
+
+        QCOMPARE(Iptv::Logic::CheckService::buildUrl(
+                     "rtp://239.49.0.207:8000", true, proxy, false,
+                     "fcc.example:15970", &error),
+                 QStringLiteral("http://proxy.example:25140/rtp/239.49.0.207:8000"));
+        QCOMPARE(Iptv::Logic::CheckService::buildUrl(
+                     "http://origin.example:6060/live/index.m3u8?token=a%2Bb", true,
+                     proxy, true, "fcc.example:15970", &error),
+                 QStringLiteral("http://proxy.example:25140/http/origin.example:6060/live/index.m3u8?token=a%2Bb&fcc=fcc.example:15970"));
+        QCOMPARE(Iptv::Logic::CheckService::buildUrl(
+                     "udp://239.49.0.207", true, proxy, false,
+                     "", &error), QString());
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(Iptv::Logic::CheckService::buildUrl(
+                     "https://origin.example/live", true, QString(), false,
+                     "", &error), QString());
+        QVERIFY(!error.isEmpty());
+    }
+
     void init()
     {
         m_temp = std::make_unique<QTemporaryDir>();
@@ -214,12 +251,91 @@ private slots:
                 != httpMulticastEndpoint("http://[::1:1]:234/udp/239.1.1.1:8000"));
     }
 
+    void httpStreamProxyProtocols_data()
+    {
+        QTest::addColumn<QString>("url");
+        QTest::addColumn<bool>("proxy");
+        QTest::addColumn<bool>("multicast");
+        QTest::newRow("rtp") << QString("http://proxy.test/rtp/239.1.1.1:8000?fcc=test") << true << true;
+        QTest::newRow("udp") << QString("http://proxy.test/udp/239.1.1.1:8000") << true << true;
+        QTest::newRow("rtsp") << QString("http://proxy.test/rtsp/upstream.test:554/live?playseek=1-2") << true << false;
+        QTest::newRow("http") << QString("http://proxy.test/http/upstream.test:8080/live.m3u8") << true << false;
+        QTest::newRow("https-frontend") << QString("https://proxy.test/rtsp/[::1]:554/live") << true << false;
+        QTest::newRow("app-path-prefix") << QString("http://proxy.test/app/rtp2httpd/http/upstream/live") << true << false;
+        QTest::newRow("prefixed-rtp") << QString("http://proxy.test/app/rtp2httpd/rtp/239.1.1.1:8000") << true << true;
+        QTest::newRow("nested-http-path") << QString("http://proxy.test/http/upstream/rtp/239.1.1.1:8000") << true << false;
+        QTest::newRow("direct-rtp") << QString("rtp://239.1.1.1:8000") << false << false;
+        QTest::newRow("direct-udp") << QString("udp://@239.1.1.1:8000") << false << false;
+        QTest::newRow("direct-rtsp") << QString("rtsp://upstream.test/live") << false << false;
+        QTest::newRow("ordinary-http") << QString("http://upstream.test/live.m3u8?url=/rtsp/upstream/live") << false << false;
+        QTest::newRow("unsupported-https-upstream") << QString("http://proxy.test/https/upstream/live") << false << false;
+        QTest::newRow("unsupported-rtmp") << QString("http://proxy.test/rtmp/upstream/live") << false << false;
+        QTest::newRow("missing-upstream") << QString("http://proxy.test/http/") << false << false;
+    }
+
+    void httpStreamProxyProtocols()
+    {
+        QFETCH(QString, url);
+        QFETCH(bool, proxy);
+        QFETCH(bool, multicast);
+        using namespace Iptv::Multimedia::FfmpegUtils;
+        QCOMPARE(!httpStreamProxyEndpoint(url).isEmpty(), proxy);
+        QCOMPARE(!httpMulticastEndpoint(url).isEmpty(), multicast);
+        if (proxy) {
+            const QString endpoint = url.startsWith("https:") ? "https|proxy.test|443"
+                                                               : "http|proxy.test|80";
+            QCOMPARE(httpStreamProxyEndpoint(url), endpoint);
+        }
+    }
+
+    void httpProxyScanWarningAddressShape_data()
+    {
+        QTest::addColumn<QString>("url");
+        QTest::addColumn<bool>("expected");
+        for (const QString &scheme : {QStringLiteral("http")}) {
+            for (const QString &host : {QStringLiteral("192.168.1.1:1234"),
+                                        QStringLiteral("proxy.example:1234")}) {
+                for (const QString &protocol : {QStringLiteral("rtp"), QStringLiteral("udp"),
+                                                QStringLiteral("http"), QStringLiteral("rtsp")}) {
+                    QTest::newRow(qPrintable(host + QLatin1Char('/') + protocol))
+                        << QString(scheme + QStringLiteral("://") + host + QLatin1Char('/')
+                                   + protocol + QStringLiteral("/upstream")) << true;
+                }
+            }
+        }
+        QTest::newRow("https-proxy")
+            << QString("https://proxy.example:1234/rtp/239.1.1.1:8000") << false;
+        QTest::newRow("rtp-direct") << QString("rtp://239.1.1.1:8000") << false;
+        QTest::newRow("udp-direct") << QString("udp://@239.1.1.1:8000") << false;
+        QTest::newRow("rtsp-direct") << QString("rtsp://upstream.example/live") << false;
+        QTest::newRow("https-direct") << QString("https://upstream.example/live.m3u8") << false;
+        QTest::newRow("prefix-is-not-root-proxy")
+            << QString("http://proxy.example:1234/app/rtp2httpd/rtp/239.1.1.1:8000") << false;
+        QTest::newRow("protocol-after-upstream-is-not-proxy")
+            << QString("http://proxy.example/live/http/upstream/rtp") << false;
+    }
+
+    void httpProxyScanWarningAddressShape()
+    {
+        QFETCH(QString, url);
+        QFETCH(bool, expected);
+        QCOMPARE(Iptv::Multimedia::FfmpegUtils::shouldWarnForHttpProxyScan(url), expected);
+    }
+
     void updateChannelFieldById()
     {
         const int first = m_service->getOrCreateChannel("Alpha");
         const int second = m_service->getOrCreateChannel("Beta");
         QVERIFY(first >= 0);
         QVERIFY(second >= 0);
+        QCOMPARE(m_channelRepo->findById(first).group, QStringLiteral("临时"));
+        QCOMPARE(m_channelRepo->findById(second).group, QStringLiteral("临时"));
+        QCOMPARE(m_service->getOrCreateChannel("Alpha", "News"), first);
+        QCOMPARE(m_channelRepo->findById(first).group, QStringLiteral("临时"));
+        const int existing = m_channelRepo->insertChannel("Existing");
+        QVERIFY(existing >= 0);
+        QCOMPARE(m_service->getOrCreateChannel("Existing"), existing);
+        QVERIFY(m_channelRepo->findById(existing).group.isEmpty());
         QVERIFY(m_channelRepo->updateField(second, "name", "Beta edited"));
         QCOMPARE(m_channelRepo->findIdByName("Alpha"), first);
         QCOMPARE(m_channelRepo->findIdByName("Beta edited"), second);
@@ -257,7 +373,8 @@ private slots:
         QVERIFY(m_channelRepo->updateField(world, "group", "Custom"));
         QCOMPARE(m_service->importFromFile(path), 2);
         QCOMPARE(m_channelRepo->findById(world).group, QStringLiteral("Custom"));
-        QVERIFY(m_channelRepo->findById(m_channelRepo->findIdByName("Ungrouped")).group.isEmpty());
+        QCOMPARE(m_channelRepo->findById(m_channelRepo->findIdByName("Ungrouped")).group,
+                 QStringLiteral("临时"));
         Iptv::Database::TvSource source;
         source.tvId = m_channelRepo->findIdByName("World");
         source.ip = "239.1.1.1";
@@ -295,15 +412,202 @@ private slots:
         QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
         QTextStream out(&file);
         out << "1920x1080(25),http://server/udp/239.1.1.2:6000\n"
-               "CCTV News HD 1920x1080(25),http://server/udp/239.1.1.3:6000\n";
+               "CCTV News HD 1920x1080(25),http://server/udp/239.1.1.3:6000\n"
+               "待整理 TS 1920x1080(25),http://ott.example.com/PLTV/3/224/3221225530/index.m3u8?token=abc\n"
+               "待整理 TS 1920x1080(25),https://ott.example.com/PLTV/3/224/3221225534/index.m3u8?token=abc,def\n";
         file.close();
 
-        QCOMPARE(m_service->importFromFile(path), 2);
+        QCOMPARE(m_service->importFromFile(path), 4);
         const int unclassified = m_channelRepo->findIdByName("待整理");
         const int named = m_channelRepo->findIdByName("CCTV News");
         QVERIFY(unclassified >= 0);
         QVERIFY(named >= 0);
+        QCOMPARE(m_channelRepo->findById(unclassified).group, QStringLiteral("临时"));
+        QCOMPARE(m_channelRepo->findById(named).group, QStringLiteral("临时"));
+        const QJsonArray testSources = m_sourceRepo->getCheckList(false, 1);
+        QCOMPARE(testSources.size(), 3);
         QCOMPARE(m_sourceRepo->getCheckList(true, 1).size(), 1);
+        QStringList ordinaryUrls;
+        for (const auto &row : testSources) {
+            const QJsonObject source = row.toObject();
+            if (source.value("source_url_converted").toBool()) continue;
+            ordinaryUrls.append(source.value("source_url").toString());
+            QVERIFY(source.value("ip").toString().isEmpty());
+        }
+        QCOMPARE(ordinaryUrls, QStringList({
+            QStringLiteral("http://ott.example.com/PLTV/3/224/3221225530/index.m3u8?token=abc"),
+            QStringLiteral("https://ott.example.com/PLTV/3/224/3221225534/index.m3u8?token=abc,def")}));
+        QCOMPARE(m_service->importFromFile(path), 4);
+        QCOMPARE(m_sourceRepo->getCheckList(false, 1).size(), 3);
+    }
+
+    void addressNormalizationIsSharedAcrossImportFormats_data()
+    {
+        QTest::addColumn<QString>("extension");
+        QTest::addColumn<QString>("contents");
+
+        QTest::newRow("mc") << QStringLiteral("mc")
+            << QStringLiteral(
+                   "RTP TS 1920x1080(25),https://proxy.example:8443/rtp/239.1.1.10:8000?fcc=drop\n"
+                   "OTT TS 1280x720(25),https://proxy.example/http/origin.example:8080/live/index.m3u8?token=drop\n"
+                   "Direct TS 1280x720(25),https://cdn.example/live.m3u8?token=keep%2Bvalue,part\n"
+                   "DirectRtp TS 1280x720(25),rtp://239.1.1.11:8000\n");
+        QTest::newRow("m3u") << QStringLiteral("m3u")
+            << QStringLiteral(
+                   "#EXTM3U\n"
+                   "#EXTINF:-1,RTP\nhttps://proxy.example:8443/rtp/239.1.1.10:8000?fcc=drop\n"
+                   "#EXTINF:-1,OTT\nhttps://proxy.example/http/origin.example:8080/live/index.m3u8?token=drop\n"
+                   "#EXTINF:-1,Direct\nhttps://cdn.example/live.m3u8?token=keep%2Bvalue,part\n"
+                   "#EXTINF:-1,DirectRtp\nrtp://239.1.1.11:8000\n");
+        QTest::newRow("txt") << QStringLiteral("txt")
+            << QStringLiteral(
+                   "RTP,https://proxy.example:8443/rtp/239.1.1.10:8000?fcc=drop\n"
+                   "OTT,https://proxy.example/http/origin.example:8080/live/index.m3u8?token=drop\n"
+                   "Direct,https://cdn.example/live.m3u8?token=keep%2Bvalue,part\n"
+                   "DirectRtp,rtp://239.1.1.11:8000\n");
+    }
+
+    void addressNormalizationIsSharedAcrossImportFormats()
+    {
+        QFETCH(QString, extension);
+        QFETCH(QString, contents);
+
+        const QString path = m_temp->filePath("addresses." + extension);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        QCOMPARE(file.write(contents.toUtf8()), qint64(contents.toUtf8().size()));
+        file.close();
+
+        QCOMPARE(m_service->importFromFile(path), 4);
+        QSqlQuery query(m_db);
+        QVERIFY2(query.exec("SELECT source_url, source_url_converted FROM tv_source_info ORDER BY source_url"),
+                 qPrintable(query.lastError().text()));
+        QMap<QString, bool> imported;
+        while (query.next())
+            imported.insert(query.value(0).toString(), query.value(1).toBool());
+
+        const QMap<QString, bool> expected{
+            {QStringLiteral("http://origin.example:8080/live/index.m3u8"), true},
+            {QStringLiteral("https://cdn.example/live.m3u8?token=keep%2Bvalue,part"), false},
+            {QStringLiteral("rtp://239.1.1.10:8000"), true},
+            {QStringLiteral("rtp://239.1.1.11:8000"), false}};
+        QCOMPARE(imported, expected);
+    }
+
+    void duplicateImportsPreserveEditedInformation_data()
+    {
+        QTest::addColumn<QString>("extension");
+        QTest::addColumn<QString>("contents");
+        QTest::addColumn<QString>("sourceUrl");
+        QTest::newRow("mc-multicast") << "mc"
+            << "Original HD 1920x1080(25),http://server/udp/239.1.1.1:6000\n"
+            << QString();
+        QTest::newRow("mc-ordinary") << "mc"
+            << "Original HD 1920x1080(25),https://ott.example/live.m3u8?token=abc,def\n"
+            << "https://ott.example/live.m3u8?token=abc,def";
+        QTest::newRow("m3u") << "m3u"
+            << "#EXTM3U\n#EXTINF:-1 group-title=\"News\",Original HD\n"
+               "http://server/rtp/239.1.1.1:6000?fcc=example\n"
+            << QStringLiteral("rtp://239.1.1.1:6000");
+        QTest::newRow("txt") << "txt"
+            << "News,#genre#\nOriginal,http://server/udp/239.1.1.1:6000\n"
+            << QString();
+    }
+
+    void importDistinguishesPortsOnSameIp()
+    {
+        const QString path = m_temp->filePath("ports.txt");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("News,#genre#\nFirst,http://server/udp/239.1.1.1:6000\n"
+                   "Second,http://server/udp/239.1.1.1:8000\n");
+        file.close();
+        QCOMPARE(m_service->importFromFile(path), 2);
+        QCOMPARE(m_sourceRepo->getCheckList(false, 1).size(), 2);
+        QVERIFY(m_sourceRepo->existsBySourceUrl("udp://239.1.1.1:6000"));
+        QVERIFY(m_sourceRepo->existsBySourceUrl("udp://239.1.1.1:8000"));
+        QCOMPARE(m_service->importFromFile(path), 2);
+        QCOMPARE(m_sourceRepo->getCheckList(false, 1).size(), 2);
+        QCOMPARE(m_channelRepo->findAll().size(), 2);
+    }
+
+    void duplicateImportsPreserveEditedInformation()
+    {
+        QFETCH(QString, extension);
+        QFETCH(QString, contents);
+        QFETCH(QString, sourceUrl);
+        const QString path = m_temp->filePath("duplicate." + extension);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(contents.toUtf8());
+        file.close();
+        QCOMPARE(m_service->importFromFile(path), 1);
+
+        const int tvId = m_channelRepo->findIdByName("Original");
+        QVERIFY(tvId >= 0);
+        auto channel = m_channelRepo->findById(tvId);
+        channel.name = "Edited name";
+        channel.channelId = 123;
+        channel.group = "Custom";
+        channel.city = "Edited city";
+        channel.describe = "Edited description";
+        channel.notes = "Channel notes";
+        channel.logoName = "custom.png";
+        QVERIFY(m_channelRepo->updateChannel(tvId, channel));
+
+        Iptv::Database::TvSource source;
+        source.ip = sourceUrl.isEmpty() ? QStringLiteral("239.1.1.1") : QString();
+        source.sourceUrl = sourceUrl;
+        source.port = sourceUrl.isEmpty() ? 6000 : 0;
+        source.width = 3840;
+        source.height = 2160;
+        source.fps = 50;
+        source.type = 3;
+        source.hlg = 1;
+        source.hlgStatusProvided = true;
+        source.notes = "Source notes";
+        QVERIFY(m_service->addSource(tvId, source)); // Same save path as channel checking.
+        QSqlQuery query(m_db);
+        QVERIFY(query.exec("UPDATE tv_source_info SET last_check_date = '2020-01-02 03:04:05'"));
+        const auto before = m_sourceRepo->getCheckList(true, 1);
+        QCOMPARE(before.size(), 1);
+
+        QCOMPARE(m_service->importFromFile(path), 1);
+        QCOMPARE(m_sourceRepo->getCheckList(true, 1), before);
+        QVERIFY(m_sourceRepo->getCheckList(false, 1).isEmpty());
+        QCOMPARE(m_channelRepo->findAll().size(), 1); // Do not recreate the old channel name.
+        const auto after = m_channelRepo->findById(tvId);
+        QCOMPARE(after.channelId, channel.channelId);
+        QCOMPARE(after.name, channel.name);
+        QCOMPARE(after.group, channel.group);
+        QCOMPARE(after.city, channel.city);
+        QCOMPARE(after.describe, channel.describe);
+        QCOMPARE(after.notes, channel.notes);
+        QCOMPARE(after.logoName, channel.logoName);
+
+        // Explicit saves must still update existing sources after a duplicate import.
+        source.fps = 60;
+        source.notes = "Updated after import";
+        QVERIFY(m_service->addSource(tvId, source));
+        const auto saved = m_sourceRepo->getCheckList(true, 1);
+        QCOMPARE(saved.size(), 1);
+        QCOMPARE(saved.first().toObject().value("fps").toInt(), 60);
+        QCOMPARE(saved.first().toObject().value("notes").toString(), source.notes);
+
+        // New addresses still import, without filling an existing channel's edited empty group.
+        QVERIFY(m_channelRepo->updateField(tvId, "group", ""));
+        contents.replace("Original", "Edited name");
+        contents.replace("239.1.1.1", "239.1.1.2");
+        contents.replace("live.m3u8", "second.m3u8");
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(contents.toUtf8());
+        file.close();
+        QCOMPARE(m_service->importFromFile(path), 1);
+        QCOMPARE(m_channelRepo->findAll().size(), 1);
+        QVERIFY(m_channelRepo->findById(tvId).group.isEmpty());
+        const auto normalSources = m_sourceRepo->getCheckList(true, 1);
+        QCOMPARE(normalSources.size() + m_sourceRepo->getCheckList(false, 1).size(), 2);
+        QVERIFY(normalSources.contains(saved.first()));
     }
 
     void hlgStatusPersistsAndLegacySourcesMigrateAsUnknown()
@@ -332,6 +636,31 @@ private slots:
         source.hlg = 0;
         QVERIFY(m_sourceRepo->upsertSource(source));
         QCOMPARE(m_sourceRepo->getCheckList(true, 1).first().toObject().value("hlg").toInt(), 0);
+    }
+
+    void sourceConversionMarkerCanBeToggledBothWays()
+    {
+        Iptv::Database::TvSource source;
+        source.tvId = m_service->getOrCreateChannel(QStringLiteral("Conversion toggle"));
+        QVERIFY(source.tvId >= 0);
+        source.sourceUrl = QStringLiteral("http://proxy.example:25140/udp/239.9.9.10:6000");
+        source.sourceUrlConverted = true;
+        source.type = 3;
+        QVERIFY(m_sourceRepo->insertSource(source));
+
+        QSqlQuery query(m_db);
+        const auto verifyValue = [&query, &source](bool expected) {
+            query.prepare("SELECT source_url_converted FROM tv_source_info WHERE source_url = :url");
+            query.bindValue(":url", source.sourceUrl);
+            if (!query.exec() || !query.next()) return false;
+            return query.value(0).toBool() == expected;
+        };
+
+        QVERIFY(verifyValue(true));
+        QVERIFY(m_sourceRepo->setSourceUrlConverted(source.sourceUrl, false));
+        QVERIFY(verifyValue(false));
+        QVERIFY(m_sourceRepo->setSourceUrlConverted(source.sourceUrl, true));
+        QVERIFY(verifyValue(true));
     }
 
     void checkListPrefersHlgOnlyAfterMatchingVideoParameters()
@@ -460,6 +789,137 @@ private slots:
         checkExports({});
     }
 
+    void playlistExportsPreserveOrdinaryUrls_data()
+    {
+        QTest::addColumn<bool>("fcc");
+        QTest::addColumn<bool>("merge");
+        QTest::addColumn<int>("protocol");
+        for (int protocol : {0, 1}) {
+            for (bool fcc : {false, true}) {
+                for (bool merge : {false, true}) {
+                    const QByteArray tag = QString("%1-fcc%2-merge%3")
+                        .arg(protocol == 0 ? "udp" : "rtp").arg(fcc).arg(merge).toLatin1();
+                    QTest::newRow(tag.constData()) << fcc << merge << protocol;
+                }
+            }
+        }
+    }
+
+    void playlistExportsPreserveOrdinaryUrls()
+    {
+        QFETCH(bool, fcc);
+        QFETCH(bool, merge);
+        QFETCH(int, protocol);
+        const QString primaryUrl = "https://ott.example:8443/live%2F4k.m3u8?token=a%2Bb,def&fcc=original#track";
+        const QString secondaryUrl = "http://192.0.2.10:8080/live.ts?key=abc&list=1,2";
+        const int primary = m_service->getOrCreateChannel("Primary", "央视");
+        const int secondary = m_service->getOrCreateChannel("Secondary", "卫视");
+        const int excluded = m_service->getOrCreateChannel("Excluded", "地方");
+        QVERIFY(primary >= 0 && secondary >= 0 && excluded >= 0);
+        QVERIFY(m_channelRepo->updateField(primary, "channelId", "10"));
+        QVERIFY(m_channelRepo->updateField(primary, "logoName", "primary.png"));
+        QVERIFY(m_channelRepo->updateField(secondary, "channelId", "20"));
+        Iptv::Database::TvSource source;
+        source.tvId = primary;
+        source.sourceUrl = primaryUrl;
+        source.type = 3;
+        source.hlg = 1;
+        source.fps = 50;
+        QVERIFY(m_sourceRepo->insertSource(source));
+        source.sourceUrl.clear();
+        source.ip = "239.1.1.1";
+        source.port = 8000;
+        source.sourceUrl = protocol == 0 ? "udp://239.1.1.1:8000" : "rtp://239.1.1.1:8000";
+        source.sourceUrlConverted = true;
+        source.fps = 25;
+        QVERIFY(m_sourceRepo->insertSource(source));
+        source.ip.clear();
+        source.sourceUrlConverted = false;
+        source.sourceUrl = secondaryUrl;
+        source.port = 0;
+        source.tvId = secondary;
+        source.type = 2;
+        source.hlg = 0;
+        QVERIFY(m_sourceRepo->insertSource(source));
+        source.tvId = excluded;
+        source.sourceUrl = "https://excluded.example/live.m3u8";
+        QVERIFY(m_sourceRepo->insertSource(source));
+        source.tvId = primary;
+        source.type = 0;
+        source.sourceUrl = "https://test-source.example/live.m3u8";
+        QVERIFY(m_sourceRepo->insertSource(source));
+
+        Iptv::Ui::ManagerBackend backend;
+        backend.initialize(m_temp->filePath("ordinary-export.ini"), m_db.databaseName());
+        backend.setSelectedGroups({"卫视", "央视"});
+        backend.setExportQualities({"HD", "HLG"});
+        backend.setMergeChannels(merge);
+        backend.setHttpUrl("http://proxy.example:1234");
+        backend.setFccEnabled(fcc);
+        backend.setFccUrl("fcc.example:15970");
+        backend.setAddLogoEnabled(true);
+        backend.setFileUrl("https://logos.example");
+        backend.setAddHdSuffix(true);
+        const QString proxyUrl = QString("http://proxy.example:1234/%1/239.1.1.1:8000")
+            .arg(protocol == 0 ? "udp" : "rtp") + (fcc ? "?fcc=fcc.example:15970" : "");
+        auto readUrls = [](const QString &path, bool txt) {
+            QFile file(path);
+            QStringList urls;
+            if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return urls;
+            for (const auto &line : QString::fromUtf8(file.readAll()).split('\n')) {
+                const QString url = txt ? line.mid(line.indexOf(',') + 1) : line;
+                if (url.startsWith("http://") || url.startsWith("https://")) urls.append(url);
+            }
+            return urls;
+        };
+        QStringList m3uExpected{primaryUrl};
+        if (!merge) m3uExpected.append(proxyUrl);
+        m3uExpected.append(secondaryUrl);
+        QStringList txtExpected{secondaryUrl, primaryUrl};
+        if (!merge) txtExpected.append(proxyUrl);
+        const QString m3uPath = m_temp->filePath("ordinary.m3u");
+        const QString txtPath = m_temp->filePath("ordinary.txt");
+        backend.exportM3u(m3uPath);
+        backend.exportTxt(txtPath);
+        QCOMPARE(readUrls(m3uPath, false), m3uExpected); // M3U sorts globally by ID.
+        QCOMPARE(readUrls(txtPath, true), txtExpected); // TXT preserves group order.
+        QFile m3u(m3uPath);
+        QVERIFY(m3u.open(QIODevice::ReadOnly));
+        const auto contents = m3u.readAll();
+        QVERIFY(contents.contains("tvg-logo=\"https://logos.example/primary.png\""));
+        QVERIFY(contents.contains(",Primary 4K(HLG)\n"));
+
+        // Also exercise the alternative TXT overload and per-channel M3U directory export.
+        const auto primaryList = m_sourceRepo->getTvListByGroup("央视", true);
+        QJsonArray normalPrimary;
+        for (const auto &row : primaryList) {
+            if (row.toObject().value("type").toInt() != 0) normalPrimary.append(row);
+        }
+        Iptv::Export::ExportOptions options;
+        options.urlPrefix = backend.httpUrl();
+        options.urlType = protocol == 0 ? "udp" : "rtp";
+        options.fccEnabled = fcc;
+        options.fccUrl = backend.fccUrl();
+        options.mergeChannels = merge;
+        Iptv::Export::TxtExporter txt;
+        QVERIFY(txt.exportToFile(txtPath, {{"央视", normalPrimary}}, options));
+        QStringList primaryExpected{primaryUrl};
+        if (!merge) primaryExpected.append(proxyUrl);
+        QCOMPARE(readUrls(txtPath, true), primaryExpected);
+        Iptv::Export::M3uExporter exporter;
+        const QString directory = m_temp->filePath("channels");
+        QVERIFY(exporter.exportToDirectory(directory, normalPrimary, options));
+        QCOMPARE(readUrls(directory + "/10_Primary_4K.m3u", false),
+                 (QStringList{primaryUrl, proxyUrl}));
+
+        // The same quality filter applies to ordinary sources.
+        backend.setExportQualities({"HD"});
+        backend.exportM3u(m3uPath);
+        backend.exportTxt(txtPath);
+        QCOMPARE(readUrls(m3uPath, false), (QStringList{secondaryUrl}));
+        QCOMPARE(readUrls(txtPath, true), (QStringList{secondaryUrl}));
+    }
+
     void playlistExportsApplyTheirRequestedSortOrder()
     {
         const int earlyId = m_service->getOrCreateChannel(QStringLiteral("Early ID"));
@@ -527,6 +987,62 @@ private slots:
         }));
     }
 
+    void playlistSortingUsesStoredSourceHostRegardlessOfConversionMarker()
+    {
+        const int tvId = m_service->getOrCreateChannel("Sort source host", "央视");
+        QVERIFY(tvId >= 0);
+        QVERIFY(m_channelRepo->updateField(tvId, "channelId", "10"));
+
+        Iptv::Database::TvSource source;
+        source.tvId = tvId;
+        source.type = 3;
+        source.fps = 50;
+        source.sourceUrl = "http://z-origin.example/live.m3u8";
+        source.sourceUrlConverted = true;
+        QVERIFY(m_sourceRepo->insertSource(source));
+        source.sourceUrl = "http://a-origin.example/live.m3u8";
+        source.sourceUrlConverted = false;
+        QVERIFY(m_sourceRepo->insertSource(source));
+
+        const QJsonArray rows = m_sourceRepo->getTvListByGroup("央视", false);
+        QCOMPARE(rows.size(), 2);
+        QCOMPARE(rows.at(0).toObject().value("ip").toString(), QStringLiteral("a-origin.example"));
+        QCOMPARE(rows.at(1).toObject().value("ip").toString(), QStringLiteral("z-origin.example"));
+
+        Iptv::Ui::ManagerBackend backend;
+        backend.initialize(m_temp->filePath("host-sort.ini"), m_db.databaseName());
+        backend.setSelectedGroups({"央视"});
+        backend.setHttpUrl("http://proxy.example:1234");
+        const QString m3uPath = m_temp->filePath("host-sort.m3u");
+        const QString txtPath = m_temp->filePath("host-sort.txt");
+        backend.exportM3u(m3uPath);
+        backend.exportTxt(txtPath);
+
+        auto playlistUrls = [](const QString &path) {
+            QFile file(path);
+            QStringList urls;
+            if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return urls;
+            for (const QString &line : QString::fromUtf8(file.readAll()).split('\n')) {
+                if (line.startsWith("http://") || line.startsWith("https://"))
+                    urls.append(line);
+            }
+            return urls;
+        };
+        const QStringList expected{
+            "http://a-origin.example/live.m3u8",
+            "http://proxy.example:1234/http/z-origin.example/live.m3u8"
+        };
+        QCOMPARE(playlistUrls(m3uPath), expected);
+        QFile txt(txtPath);
+        QVERIFY(txt.open(QIODevice::ReadOnly | QIODevice::Text));
+        QStringList txtUrls;
+        for (const QString &line : QString::fromUtf8(txt.readAll()).split('\n')) {
+            if (line.startsWith("Sort source host,"))
+                txtUrls.append(line.mid(line.indexOf(',') + 1));
+        }
+        QCOMPARE(txtUrls, expected);
+    }
+
     void browseAndTableExportsCombineHlgWithTypeAndPreferItAfterFps()
     {
         const int tvId = m_service->getOrCreateChannel(QStringLiteral("Browse test"));
@@ -557,10 +1073,15 @@ private slots:
             const auto rows = backend.getBrowseData();
             QCOMPARE(rows.size(), expectedIps.size());
             for (int i = 0; i < rows.size(); ++i) {
-                QCOMPARE(rows.at(i).toObject().value("ip").toString(), expectedIps.at(i));
+                QCOMPARE(rows.at(i).toObject().value("ip").toString(),
+                         "udp://" + expectedIps.at(i) + ":6000");
                 QCOMPARE(rows.at(i).toObject().value("type").toString(), expectedTypes.at(i));
             }
-            QCOMPARE(backend.browseModel()->columnCount(), 11);
+            QCOMPARE(backend.browseModel()->columnCount(), 12);
+            for (int i = 0; i < rows.size(); ++i) {
+                QCOMPARE(backend.browseModel()->data(backend.browseModel()->index(i, 11)).toString(),
+                         "udp://" + expectedIps.at(i) + ":6000");
+            }
         };
         verifyBrowse(); // Initial query.
         QVERIFY(backend.updateChannel(tvId, "notes", "refresh browse"));
@@ -577,14 +1098,14 @@ private slots:
         verifyBrowse();
         backend.sortBrowseData(7, true);
         const auto fpsAscending = backend.getBrowseData();
-        QCOMPARE(fpsAscending.at(2).toObject().value("ip").toString(), expectedIps.at(0));
-        QCOMPARE(fpsAscending.at(3).toObject().value("ip").toString(), expectedIps.at(1));
+        QCOMPARE(fpsAscending.at(2).toObject().value("ip").toString(), "udp://" + expectedIps.at(0) + ":6000");
+        QCOMPARE(fpsAscending.at(3).toObject().value("ip").toString(), "udp://" + expectedIps.at(1) + ":6000");
         for (int column : {1, 2, 3, 5, 6, 7, 8, 9}) {
             backend.sortBrowseTable(column);
             verifyBrowse();
         }
 
-        // Read actual exported files: type stays in column 10 with no HLG column.
+        // Read actual exported files: no derived IP/port or separate HLG column.
         const QString csvPath = m_temp->filePath("browse.csv");
         const QString xlsxPath = m_temp->filePath("browse.xlsx");
         backend.exportExcel(csvPath);
@@ -593,29 +1114,441 @@ private slots:
         QVERIFY(csv.open(QIODevice::ReadOnly));
         const auto lines = csv.readAll().trimmed().split('\n');
         QCOMPARE(lines.size(), expectedIps.size() + 1);
-        QCOMPARE(lines.first().split(',').size(), 11);
+        QCOMPARE(lines.first().split(',').size(), 10);
+        QCOMPARE(lines.first().split(',').last(), QByteArray("source_url"));
         QXlsx::Document xlsx(xlsxPath);
         QVERIFY(xlsx.load());
-        QVERIFY(!xlsx.read(1, 12).isValid());
+        QCOMPARE(xlsx.read(1, 10).toString(), QStringLiteral("source_url"));
+        QCOMPARE(xlsx.dimension().columnCount(), 10);
         for (int i = 0; i < expectedIps.size(); ++i) {
             const auto fields = lines.at(i + 1).split(',');
-            QCOMPARE(fields.size(), 11);
-            QCOMPARE(QString::fromUtf8(fields.at(4)), expectedIps.at(i));
-            QCOMPARE(QString::fromUtf8(fields.at(9)), expectedTypes.at(i));
-            QCOMPARE(xlsx.read(i + 2, 5).toString(), expectedIps.at(i));
-            QCOMPARE(xlsx.read(i + 2, 10).toString(), expectedTypes.at(i));
+            QCOMPARE(fields.size(), 10);
+            QCOMPARE(QString::fromUtf8(fields.at(7)), expectedTypes.at(i));
+            QCOMPARE(xlsx.read(i + 2, 8).toString(), expectedTypes.at(i));
+            QCOMPARE(QString::fromUtf8(fields.at(9)), "udp://" + expectedIps.at(i) + ":6000");
+            QCOMPARE(xlsx.read(i + 2, 10).toString(), "udp://" + expectedIps.at(i) + ":6000");
         }
 
         const std::unique_ptr<QSqlQueryModel> joined(m_sourceRepo->createJoinedTableModel(nullptr));
         QCOMPARE(joined->rowCount(), expectedIps.size());
+        QCOMPARE(joined->columnCount(), 12);
         for (int i = 0; i < expectedIps.size(); ++i) {
             QCOMPARE(joined->data(joined->index(i, 4)).toString(), expectedIps.at(i));
             QCOMPARE(joined->data(joined->index(i, 9)).toString(), expectedTypes.at(i));
+            QCOMPARE(joined->data(joined->index(i, 11)).toString(),
+                     "udp://" + expectedIps.at(i) + ":6000");
         }
+    }
+
+    void browseAddressAndPortSortingUsesSourceUrl()
+    {
+        const QStringList urls = {
+            "https://example.test/live.m3u8",
+            "http://10.0.0.10:9000/live.ts",
+            "udp://239.49.0.2:8000",
+            "https://2.1.1.1/live.m3u8",
+            "http://stream.example/live.ts",
+            "rtsp://camera.example/live",
+            "udp://239.49.0.3",
+            "rtp://239.49.0.4"
+        };
+        for (int i = 0; i < urls.size(); ++i) {
+            const int tvId = m_service->getOrCreateChannel(QStringLiteral("Address %1").arg(i));
+            QVERIFY(tvId >= 0);
+            Iptv::Database::TvSource source;
+            source.tvId = tvId;
+            source.type = 3;
+            source.width = 3840;
+            source.height = 2160;
+            source.sourceUrl = urls.at(i);
+            QVERIFY(m_sourceRepo->insertSource(source));
+        }
+
+        Iptv::Ui::ManagerBackend backend;
+        backend.initialize(m_temp->filePath("address-sort.ini"), m_db.databaseName());
+        const auto verifyOrder = [&](const QList<int> &indices) {
+            const auto rows = backend.getBrowseData();
+            QCOMPARE(rows.size(), urls.size());
+            for (int i = 0; i < indices.size(); ++i)
+                QCOMPARE(rows.at(i).toObject().value("ip").toString(), urls.at(indices.at(i)));
+            QVERIFY2(!backend.browseModel()->lastError().isValid(),
+                     qPrintable(backend.browseModel()->lastError().text()));
+        };
+        backend.sortBrowseData(3, true);
+        verifyOrder({3, 1, 2, 6, 7, 5, 0, 4});
+        backend.sortBrowseData(3, false);
+        verifyOrder({7, 6, 2, 1, 3, 4, 0, 5});
+        backend.sortBrowseTable(4);
+        verifyOrder({3, 1, 2, 6, 7, 5, 0, 4});
+
+        backend.sortBrowseData(4, true);
+        verifyOrder({6, 7, 4, 0, 3, 5, 2, 1});
+        const auto byPort = backend.getBrowseData();
+        const QList<int> expectedPorts{0, 0, 80, 443, 443, 554, 8000, 9000};
+        for (int i = 0; i < expectedPorts.size(); ++i)
+            QCOMPARE(byPort.at(i).toObject().value("port").toString().toInt(), expectedPorts.at(i));
+        backend.sortBrowseData(4, false);
+        verifyOrder({1, 2, 5, 0, 3, 4, 6, 7});
+        backend.sortBrowseTable(5);
+        verifyOrder({6, 7, 4, 0, 3, 5, 2, 1});
+    }
+
+    void browseUrlParts_data()
+    {
+        QTest::addColumn<QString>("url");
+        QTest::addColumn<QString>("host");
+        QTest::addColumn<int>("port");
+        QTest::newRow("http-default") << "http://example.test/live?next=http://other:9000" << "example.test" << 80;
+        QTest::newRow("https-default") << "HTTPS://example.test?token=a:8000" << "example.test" << 443;
+        QTest::newRow("rtsp-credentials") << "rtsp://user:pass@camera.test/live" << "camera.test" << 554;
+        QTest::newRow("explicit-port") << "https://example.test:8443/live" << "example.test" << 8443;
+        QTest::newRow("ipv6-default") << "https://[2001:db8::1]/live" << "2001:db8::1" << 443;
+        QTest::newRow("ipv6-explicit") << "rtsp://[2001:db8::2]:8554/live" << "2001:db8::2" << 8554;
+        QTest::newRow("udp-missing") << "udp://239.1.1.1" << "239.1.1.1" << 0;
+        QTest::newRow("rtp-missing") << "rtp://239.1.1.2" << "239.1.1.2" << 0;
+        QTest::newRow("udp-at") << "udp://@239.1.1.3:8000" << "239.1.1.3" << 8000;
+        QTest::newRow("rtp-explicit") << "rtp://239.1.1.4:6000" << "239.1.1.4" << 6000;
+    }
+
+    void browseUrlParts()
+    {
+        QFETCH(QString, url);
+        QFETCH(QString, host);
+        QFETCH(int, port);
+        QSqlQuery query(m_db);
+        query.prepare("SELECT " + Iptv::Database::sourceUrlHostExpression() + ", "
+                      + Iptv::Database::sourceUrlPortExpression()
+                      + " FROM (SELECT :url AS source_url) tsi");
+        query.bindValue(":url", url);
+        QVERIFY2(query.exec(), qPrintable(query.lastError().text()));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toString(), host);
+        QCOMPARE(query.value(1).toInt(), port);
+    }
+
+    void tableExportsIncludeStoredSourceUrls()
+    {
+        const int tvId = m_service->getOrCreateChannel("Mixed table export");
+        QVERIFY(tvId >= 0);
+        Iptv::Database::TvSource source;
+        source.tvId = tvId;
+        source.ip = "239.1.2.3";
+        source.port = 8472;
+        source.type = 3;
+        source.fps = 60;
+        source.hlg = 1;
+        source.sourceUrlConverted = true;
+        QVERIFY(m_sourceRepo->insertSource(source));
+        const QString httpsUrl = "https://ott.example:8443/live%2F4k.m3u8?token=a%2Bb,def&fcc=original#track";
+        const QString httpUrl = "http://192.0.2.10/live.ts?key=a%26b";
+        source.ip.clear();
+        source.port = 0;
+        source.sourceUrl = httpsUrl;
+        source.fps = 50;
+        QVERIFY(m_sourceRepo->insertSource(source));
+        source.sourceUrl = httpUrl;
+        source.fps = 25;
+        QVERIFY(m_sourceRepo->insertSource(source));
+        const QStringList expectedUrls = {"udp://239.1.2.3:8472", httpsUrl, httpUrl};
+        const QList<QByteArray> csvEndings = {
+            ",udp://239.1.2.3:8472",
+            ",\"https://ott.example:8443/live%2F4k.m3u8?token=a%2Bb,def&fcc=original#track\"",
+            ",http://192.0.2.10/live.ts?key=a%26b"
+        };
+        Iptv::Ui::ManagerBackend backend;
+        backend.initialize(m_temp->filePath("mixed-table.ini"), m_db.databaseName());
+        backend.setHttpUrl("http://proxy.example:1234");
+        backend.setFccUrl("fcc.example:15970");
+        backend.setFccEnabled(true);
+        auto verifyExports = [&] {
+            const QString csvPath = m_temp->filePath("mixed.csv");
+            const QString xlsxPath = m_temp->filePath("mixed.xlsx");
+            backend.exportExcel(csvPath);
+            backend.exportExcel(xlsxPath);
+            QFile csv(csvPath);
+            QVERIFY(csv.open(QIODevice::ReadOnly | QIODevice::Text));
+            const auto lines = csv.readAll().trimmed().split('\n');
+            QCOMPARE(lines.size(), 4);
+            QCOMPARE(lines.first().split(','),
+                     QList<QByteArray>({"id", "channel_id", "name", "group", "width", "height",
+                                       "fps", "type", "notes", "source_url"}));
+            QCOMPARE(lines.first().split(',').last(), QByteArray("source_url"));
+            QVERIFY(!lines.first().contains("source_url_converted"));
+            QXlsx::Document xlsx(xlsxPath);
+            QVERIFY(xlsx.load());
+            QCOMPARE(xlsx.dimension().columnCount(), 10);
+            for (int col = 0; col < 10; ++col)
+                QCOMPARE(xlsx.read(1, col + 1).toString(),
+                         QString::fromUtf8(lines.first().split(',').at(col)));
+            for (int i = 0; i < expectedUrls.size(); ++i) {
+                QVERIFY2(lines[i + 1].endsWith(csvEndings[i]), lines[i + 1].constData());
+                QCOMPARE(xlsx.read(i + 2, 10).toString(), expectedUrls[i]);
+                QCOMPARE(xlsx.read(i + 2, 8).toString(), QStringLiteral("4K(HLG)"));
+            }
+        };
+        verifyExports();
+        QVERIFY(backend.updateChannel(tvId, "notes", "Refresh table"));
+        verifyExports();
+        backend.sortBrowseData(7, false);
+        verifyExports();
+        backend.sortBrowseTable(8);
+        backend.setFccEnabled(false);
+        verifyExports();
+
+        // Table exports leave the stored addresses unchanged.
+        QSqlQuery query(m_db);
+        QVERIFY(query.exec("SELECT source_url FROM tv_source_info ORDER BY fps DESC"));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toString(), "udp://239.1.2.3:8472");
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toString(), httpsUrl);
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toString(), httpUrl);
+    }
+
+    void editingChannelNameRematchesEpg_data()
+    {
+        QTest::addColumn<bool>("epgAvailable");
+        QTest::addColumn<int>("originalId");
+        QTest::addColumn<QString>("field");
+        QTest::addColumn<QString>("value");
+        QTest::addColumn<int>("expectedId");
+        QTest::newRow("fill-empty-id") << true << 0 << QString("name") << QString("New name") << 12;
+        QTest::newRow("replace-wrong-id") << true << 7 << QString("name") << QString("New name") << 12;
+        QTest::newRow("trim-for-matching") << true << 7 << QString("name") << QString(" New name ") << 12;
+        QTest::newRow("unmatched-keeps-id") << true << 7 << QString("name") << QString("Unknown") << 7;
+        QTest::newRow("no-epg-keeps-id") << false << 7 << QString("name") << QString("New name") << 7;
+        QTest::newRow("other-field-keeps-id") << true << 7 << QString("notes") << QString("New name") << 7;
+        QTest::newRow("manual-id-still-editable") << true << 7 << QString("channelId") << QString("99") << 99;
+    }
+
+    void editingChannelNameRematchesEpg()
+    {
+        QFETCH(bool, epgAvailable);
+        QFETCH(int, originalId);
+        QFETCH(QString, field);
+        QFETCH(QString, value);
+        QFETCH(int, expectedId);
+        const int tvId = m_service->getOrCreateChannel("Old name");
+        QVERIFY(tvId >= 0);
+        QVERIFY(m_channelRepo->updateField(tvId, "channelId", QString::number(originalId)));
+        QVERIFY(m_channelRepo->updateField(tvId, "notes", "Keep notes"));
+        Iptv::Database::TvSource source;
+        source.tvId = tvId;
+        source.ip = "239.1.2.3";
+        source.port = 8000;
+        QVERIFY(m_sourceRepo->insertSource(source));
+
+        const QString configPath = m_temp->filePath("rename.ini");
+        if (epgAvailable) {
+            QFile cache(m_temp->filePath("epg_guide.xml"));
+            QVERIFY(cache.open(QIODevice::WriteOnly));
+            QVERIFY(cache.write("<tv><channel id=\"12\"><display-name>New name</display-name></channel></tv>") > 0);
+            cache.close();
+            auto *config = Iptv::Core::AppConfig::instance();
+            config->init(configPath);
+            QVERIFY(config->setEpgUrl("https://epg.example/guide.xml"));
+        }
+        Iptv::Ui::ManagerBackend backend;
+        backend.initialize(configPath, m_db.databaseName());
+        QSignalSpy changed(&backend, &Iptv::Ui::ManagerBackend::channelDataChanged);
+        QVERIFY(backend.updateChannel(tvId, field, value));
+        QTRY_COMPARE(changed.size(), 1);
+
+        const auto channel = m_channelRepo->findById(tvId);
+        QCOMPARE(channel.channelId, expectedId);
+        QCOMPARE(channel.name, field == "name" ? value : QString("Old name"));
+        QCOMPARE(channel.notes, field == "notes" ? value : QString("Keep notes"));
+        const auto rows = backend.getChannelData();
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(rows.first().toObject().value("channelId").toString(), QString::number(expectedId));
+        QCOMPARE(backend.getBrowseData().first().toObject().value("channelId").toString(),
+                 QString::number(expectedId));
+    }
+
+    void editingChannelNameToExistingMergesSources()
+    {
+        const int oldId = m_channelRepo->insertChannel("CCTV-1", "临时", "old-city", "old-description");
+        const int targetId = m_channelRepo->insertChannel("CCTV1", "央视", "Beijing", "canonical");
+        QVERIFY(oldId >= 0);
+        QVERIFY(targetId >= 0);
+
+        auto addSource = [&](int tvId, const QString &ip, const QString &url = QString()) {
+            Iptv::Database::TvSource source;
+            source.tvId = tvId;
+            source.ip = ip;
+            source.port = 8000;
+            source.sourceUrl = url;
+            source.type = 3;
+            source.width = 3840;
+            source.height = 2160;
+            return m_sourceRepo->insertSource(source);
+        };
+        QVERIFY(addSource(oldId, "239.1.1.1"));
+        QVERIFY(addSource(oldId, "239.1.1.2")); // Unique multicast source: move it.
+        QVERIFY(addSource(targetId, "239.1.1.3"));
+        QVERIFY(addSource(oldId, {}, "https://example.test/unique.m3u8"));
+
+        Iptv::Ui::ManagerBackend backend;
+        backend.initialize(m_temp->filePath("merge.ini"), m_db.databaseName());
+        QSignalSpy changed(&backend, &Iptv::Ui::ManagerBackend::channelDataChanged);
+        QVERIFY(backend.updateChannel(oldId, "name", "CCTV1"));
+        QTRY_COMPARE(changed.size(), 1);
+
+        QCOMPARE(m_channelRepo->findIdByName("CCTV-1"), -1);
+        QCOMPARE(m_channelRepo->findIdByName("CCTV1"), targetId);
+        const auto target = m_channelRepo->findById(targetId);
+        QCOMPARE(target.group, QStringLiteral("央视"));
+        QCOMPARE(target.city, QStringLiteral("Beijing"));
+        QCOMPARE(target.describe, QStringLiteral("canonical"));
+        const auto rows = backend.getChannelData();
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(rows.first().toObject().value("id").toInt(), targetId);
+
+        QSqlQuery sources(m_db);
+        QVERIFY(sources.exec(QStringLiteral("SELECT tv_id, source_url FROM tv_source_info ORDER BY id")));
+        int count = 0;
+        while (sources.next()) {
+            QCOMPARE(sources.value(0).toInt(), targetId);
+            ++count;
+        }
+        QCOMPARE(count, 4); // All target and source channel rows now belong to the target.
+    }
+
+    void channelMergeRollsBackIfOldChannelCannotBeDeleted()
+    {
+        const int oldId = m_channelRepo->insertChannel("Old");
+        const int targetId = m_channelRepo->insertChannel("Target");
+        QVERIFY(oldId >= 0);
+        QVERIFY(targetId >= 0);
+        Iptv::Database::TvSource source;
+        source.tvId = oldId;
+        source.ip = "239.1.1.1";
+        source.port = 8000;
+        QVERIFY(m_sourceRepo->insertSource(source));
+        QSqlQuery query(m_db);
+        QVERIFY(query.exec("CREATE TRIGGER prevent_channel_delete BEFORE DELETE ON tv_info "
+                           "BEGIN SELECT RAISE(ABORT, 'forced delete failure'); END"));
+        QVERIFY(!m_channelRepo->mergeChannels(oldId, targetId));
+        QCOMPARE(m_channelRepo->findIdByName("Old"), oldId);
+        QCOMPARE(m_channelRepo->findIdByName("Target"), targetId);
+        QVERIFY(query.exec("SELECT tv_id FROM tv_source_info"));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toInt(), oldId);
+        QVERIFY(!query.next());
+        query.finish();
+        QVERIFY(!m_channelRepo->mergeChannels(oldId, 999));
+        QVERIFY(!m_channelRepo->mergeChannels(oldId, oldId));
+    }
+
+    void epgStartupDoesNotWaitForDownload_data()
+    {
+        QTest::addColumn<bool>("oldCache");
+        QTest::addColumn<bool>("downloadSucceeds");
+        QTest::newRow("no-cache-success") << false << true;
+        QTest::newRow("old-cache-success") << true << true;
+        QTest::newRow("no-cache-failure") << false << false;
+        QTest::newRow("old-cache-failure") << true << false;
+    }
+
+    void epgStartupDoesNotWaitForDownload()
+    {
+        QFETCH(bool, oldCache);
+        QFETCH(bool, downloadSucceeds);
+        const QString cachePath = m_temp->filePath("epg_guide.xml");
+        const QByteArray cachedXml = "<tv><channel id=\"8\"><display-name>Cached</display-name></channel></tv>";
+        if (oldCache) {
+            QFile cache(cachePath);
+            QVERIFY(cache.open(QIODevice::WriteOnly));
+            QCOMPARE(cache.write(cachedXml), cachedXml.size());
+            QVERIFY(cache.flush());
+            QVERIFY(cache.setFileTime(QDateTime::currentDateTime().addDays(-1),
+                                      QFileDevice::FileModificationTime));
+        }
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        connect(&server, &QTcpServer::newConnection, &server, [&] {
+            auto *socket = server.nextPendingConnection();
+            connect(socket, &QTcpSocket::disconnected, socket, &QTcpSocket::deleteLater);
+            connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+                socket->readAll();
+                if (socket->property("sent").toBool())
+                    return;
+                socket->setProperty("sent", true);
+                QTimer::singleShot(100, socket, [socket, downloadSucceeds] {
+                    const QByteArray response = downloadSucceeds
+                        ? QByteArray("<tv><channel id=\"7\"><display-name>Fresh</display-name></channel></tv>")
+                        : QByteArray("unavailable");
+                    socket->write((downloadSucceeds ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 503 Unavailable\r\n")
+                        + QByteArray("Connection: close\r\nContent-Length: ")
+                        + QByteArray::number(response.size()) + "\r\n\r\n" + response);
+                    socket->disconnectFromHost();
+                });
+            });
+        });
+        const QString configPath = m_temp->filePath("startup.ini");
+        auto *config = Iptv::Core::AppConfig::instance();
+        config->init(configPath);
+        QVERIFY(config->setEpgUrl(QStringLiteral("http://127.0.0.1:%1/guide").arg(server.serverPort())));
+        Iptv::Ui::ManagerBackend backend;
+        QSignalSpy dialog(&backend, &Iptv::Ui::ManagerBackend::epgUpdateFinished);
+        QElapsedTimer elapsed;
+        elapsed.start();
+        backend.initialize(configPath, m_temp->filePath("startup.db"));
+        QVERIFY(elapsed.elapsed() < 1000);
+        auto *guide = backend.findChild<Iptv::Logic::GuideManager *>();
+        QVERIFY(guide);
+        QVERIFY(backend.epgDownloading());
+        QCOMPARE(guide->isLoaded(), oldCache);
+        QCOMPARE(guide->findChannelId("Cached"), oldCache ? 8 : -1);
+        QSignalSpy finished(guide, &Iptv::Logic::GuideManager::downloadFinished);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 3000);
+        QCOMPARE(finished.first().first().toString().isEmpty(), downloadSucceeds);
+        QVERIFY(!backend.epgDownloading());
+        QCOMPARE(dialog.size(), 0); // Background refresh does not ask the user to restart.
+        QCOMPARE(guide->findChannelId("Fresh"), downloadSucceeds ? 7 : -1);
+        QCOMPARE(guide->findChannelId("Cached"), oldCache && !downloadSucceeds ? 8 : -1);
+        if (oldCache && !downloadSucceeds) {
+            QFile cache(cachePath);
+            QVERIFY(cache.open(QIODevice::ReadOnly));
+            QCOMPARE(cache.readAll(), cachedXml);
+        }
+    }
+
+    void changingEpgUrlReplacesCacheAndRequiresValidDownload_data()
+    {
+        QTest::addColumn<QByteArray>("initialResponse");
+        QTest::addColumn<QByteArray>("guideXml");
+        const QByteArray xml = "<tv><channel id=\"7\"><display-name>Test HD</display-name></channel></tv>";
+        const QByteArray gzip = QByteArray::fromHex(
+            "1f8b08000000000000ffb32929b3b349ce48cccb4bcd51c84cb1553257b2b3"
+            "49c92c2ec849acd4cd4bcc4db50b492d2e51f070b1d14711b5d1876a02b28046000071c8bbd247000000");
+        QTest::newRow("xml-without-system-gzip") << xml << xml;
+        QTest::newRow("gzip-without-system-gzip") << gzip << xml;
+        // gzip permits concatenated members; their output forms one XML document.
+        QTest::newRow("gzip-multiple-members") << QByteArray::fromBase64(
+            "H4sIAAAAAAAA/7MpKbOzSc5IzMtLzVHITLFVMleys0nJLC7ISazUzUvMTbULAQCYSTAwIwAAAB+LCAAAAAAAAP9LLS5R8HCx0U/JLC7ISazUzUvMTbWz0U/OSMzLS80BskrK7AA1mSAaJAAAAA==") << xml;
+        const QByteArray largeXml = xml.chopped(5) + "<programme>"
+            + QByteArray(200000, ' ') + "</programme></tv>";
+        QTest::newRow("gzip-multiple-output-buffers") << QByteArray::fromBase64(
+            "H4sIAAAAAAAA/+3LMQ6CMABA0asQdtPRpXZy8ABeoJEGSSgQICTeXgcXR/f3xp/8uB8pPp55msrYDN2lPbcpdsO2jPl1mnIt6V62vbldY/ipMXynFJd17tdcP7EBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP4Ww7LO/ZprLSmG/UhvXRn2P54NAwA=") << largeXml;
     }
 
     void changingEpgUrlReplacesCacheAndRequiresValidDownload()
     {
+        QFETCH(QByteArray, initialResponse);
+        QFETCH(QByteArray, guideXml);
+        // Simulate a Windows installation without a gzip executable on PATH.
+        const QByteArray originalPath = qgetenv("PATH");
+        const bool hadPath = qEnvironmentVariableIsSet("PATH");
+        const auto restorePath = qScopeGuard([&] {
+            if (hadPath)
+                qputenv("PATH", originalPath);
+            else
+                qunsetenv("PATH");
+        });
+        qputenv("PATH", m_temp->path().toUtf8());
+        QVERIFY(QStandardPaths::findExecutable("gzip").isEmpty());
         const QString configPath = m_temp->filePath("tvmc.ini");
         const QString cachePath = m_temp->filePath("epg_guide.xml");
         const QString legacyCachePath = cachePath + ".gz";
@@ -625,13 +1558,7 @@ private slots:
             QVERIFY(cache.write("old cache") > 0);
         }
 
-        const QByteArray guideXml = "<tv><channel id=\"7\"><display-name>Test HD</display-name></channel></tv>";
-        QByteArray response = guideXml;
-        if (!QStandardPaths::findExecutable("gzip").isEmpty()) {
-            // gzip 版的 guideXml，模拟服务器直接返回 .xml.gz 文件。
-            response = QByteArray::fromHex("1f8b08000000000000ffb32929b3b349ce48cccb4bcd51c84cb1553257b2b3"
-                                           "49c92c2ec849acd4cd4bcc4db50b492d2e51f070b1d14711b5d1876a02b28046000071c8bbd247000000");
-        }
+        QByteArray response = initialResponse;
         int requests = 0;
         bool oldCacheGone = false;
         QTcpServer server;
@@ -664,6 +1591,10 @@ private slots:
         QVERIFY(oldCacheGone);
         QCOMPARE(requests, 1);
         QVERIFY(!backend.epgDownloading());
+        QFile cache(cachePath);
+        QVERIFY(cache.open(QIODevice::ReadOnly));
+        QCOMPARE(cache.readAll(), guideXml);
+        cache.close();
 
         Iptv::Core::AppConfig::instance()->init(configPath);
         QCOMPARE(backend.epgUrl(), url);
@@ -680,6 +1611,19 @@ private slots:
         QVERIFY(oldCacheGone);
         QVERIFY(!QFile::exists(cachePath));
 
+        const QByteArray gzip = QByteArray::fromHex(
+            "1f8b08000000000000ffb32929b3b349ce48cccb4bcd51c84cb1553257b2b3"
+            "49c92c2ec849acd4cd4bcc4db50b492d2e51f070b1d14711b5d1876a02b28046000071c8bbd247000000");
+        QByteArray corrupt = gzip;
+        corrupt[corrupt.size() - 8] = char(corrupt.at(corrupt.size() - 8) ^ 1);
+        for (const QByteArray &invalid : {gzip.first(20), corrupt}) {
+            response = invalid;
+            backend.saveEpgUrl(backend.epgUrl());
+            QTRY_COMPARE_WITH_TIMEOUT(result.size(), 1, 3000);
+            QVERIFY(!result.takeFirst().at(0).toString().isEmpty());
+            QVERIFY(!QFile::exists(cachePath));
+        }
+
         response = guideXml;
         backend.saveEpgUrl(backend.epgUrl()); // 同一地址下载失败后可重试。
         QTRY_COMPARE_WITH_TIMEOUT(result.size(), 1, 3000);
@@ -691,7 +1635,7 @@ private slots:
         QVERIFY(result.takeFirst().at(0).toString().isEmpty());
         QVERIFY(backend.epgUrl().isEmpty());
         QVERIFY(!QFile::exists(cachePath));
-        QCOMPARE(requests, 3);
+        QCOMPARE(requests, 5);
     }
 
     void hlgStatusUsesTransferCharacteristic()

@@ -19,6 +19,17 @@ namespace Iptv::Network {
 namespace {
 constexpr qint64 maxJsonSize = 1024 * 1024;
 
+QDateTime retryTime(const QByteArray &header)
+{
+    const auto now = QDateTime::currentDateTimeUtc();
+    bool numeric = false;
+    const qint64 seconds = header.trimmed().toLongLong(&numeric);
+    if (numeric && seconds >= 0)
+        return now.addSecs(qMin(seconds, qint64(7 * 24 * 60 * 60)));
+    const auto date = QDateTime::fromString(QString::fromLatin1(header), Qt::RFC2822Date);
+    return date.isValid() && date > now ? date : now.addSecs(60);
+}
+
 QVersionNumber versionNumber(QString text)
 {
     if (text.startsWith('v'))
@@ -101,6 +112,13 @@ QNetworkReply *UpdateService::get(const QUrl &url)
 void UpdateService::checkForUpdates()
 {
     if (busy()) return;
+    const qint64 waitMs = QDateTime::currentDateTimeUtc().msecsTo(m_checkRetryAt);
+    if (waitMs > 0) {
+        m_status = tr("更新服务器暂时限制请求（HTTP 429），请在 %1 秒后重试。")
+                       .arg((waitMs + 999) / 1000);
+        emit changed();
+        return;
+    }
     m_available = false;
     m_package = {};
     m_latestVersion.clear();
@@ -136,10 +154,22 @@ void UpdateService::requestJson(const QUrl &url, std::function<void(const QJsonO
         const auto error = reply->error();
         const QString errorText = reply->errorString();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QByteArray retryAfter = reply->rawHeader("Retry-After");
         bytes->append(reply->read(maxJsonSize + 1 - bytes->size()));
         m_reply.clear();
         reply->deleteLater();
         if (error != QNetworkReply::NoError || status != 200) {
+            // Keep enough diagnostics to distinguish a server rejection from a local failure.
+            qWarning() << "Update request failed:" << "url=" << reply->url().toDisplayString(QUrl::RemoveQuery)
+                       << "httpStatus=" << status << "networkError=" << int(error)
+                       << "retryAfter=" << retryAfter;
+            if (status == 429) {
+                m_checkRetryAt = retryTime(retryAfter);
+                const qint64 waitMs = QDateTime::currentDateTimeUtc().msecsTo(m_checkRetryAt);
+                fail(tr("更新服务器暂时限制请求（HTTP 429），请在 %1 秒后重试。")
+                         .arg(qMax(qint64(0), (waitMs + 999) / 1000)));
+                return;
+            }
             fail(tr("检查更新失败：%1").arg(errorText));
             return;
         }

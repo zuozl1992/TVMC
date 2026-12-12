@@ -14,7 +14,6 @@ constexpr const char* EPG_URL = "set/epg_url";
 // ==================== Manager: 组播/扫描设置 ====================
 constexpr const char* GROUP_URL = "set/group_url";
 constexpr const char* GROUP_PORT = "set/group_port";
-constexpr const char* GROUP_TYPE = "set/group_type";
 constexpr const char* GROUP_ADD_TEST = "set/group_add_test";
 
 // ==================== Manager: 导出设置 ====================
@@ -39,7 +38,6 @@ constexpr const char* TIMEOUT = "set/time_out";
 constexpr const char* AUTO_STEP = "set/auto_step";
 constexpr const char* USE_URL = "set/use_url";
 constexpr const char* MODEL_FILE_PATH = "set/modelfile_path";
-constexpr const char* ADD_TS = "set/add_ts";
 constexpr const char* SLOW_SCAN = "set/slow_scan";
 
 // ==================== Scanner: 默认值 ====================
@@ -47,7 +45,6 @@ constexpr int DEFAULT_THREAD_MAX = 8;
 constexpr int DEFAULT_TIMEOUT = 500;
 constexpr bool DEFAULT_AUTO_STEP = false;
 constexpr bool DEFAULT_USE_URL = true;
-constexpr bool DEFAULT_ADD_TS = false;
 constexpr bool DEFAULT_SLOW_SCAN = false;
 
 } // namespace Iptv::Core::ConfigKeys

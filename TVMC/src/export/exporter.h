@@ -2,6 +2,7 @@
 
 #include <QString>
 #include <QStringList>
+#include <QJsonObject>
 
 namespace Iptv::Export {
 
@@ -20,5 +21,34 @@ struct ExportOptions {
     QString logoBaseUrl;        ///< 台标图片基础URL
     QStringList groups;         ///< 选中的频道分组列表
 };
+
+/** @brief 普通源保留完整地址，组播源使用代理配置生成播放地址。 */
+inline QString playlistSourceUrl(const QJsonObject &source, const ExportOptions &opts)
+{
+    const QString sourceUrl = source.value("source_url").toString();
+    const bool proxySource = source.value("source_url_converted").toBool();
+    if (!proxySource)
+        return sourceUrl;
+    if (sourceUrl.isEmpty())
+        return {};
+
+    const qsizetype schemeEnd = sourceUrl.indexOf("://");
+    if (schemeEnd <= 0)
+        return sourceUrl;
+    const QString protocol = sourceUrl.left(schemeEnd).toLower();
+    if (!QStringList{"udp", "rtp", "http", "rtsp"}.contains(protocol))
+        return sourceUrl;
+    const QString endpoint = sourceUrl.mid(schemeEnd + 3);
+    if (endpoint.isEmpty())
+        return sourceUrl;
+
+    QString prefix = opts.urlPrefix;
+    while (prefix.endsWith('/')) prefix.chop(1);
+    QString url = prefix + '/' + protocol + '/' + endpoint;
+    if (opts.fccEnabled && !opts.fccUrl.isEmpty()) {
+        url += (url.contains('?') ? "&fcc=" : "?fcc=") + opts.fccUrl;
+    }
+    return url;
+}
 
 } // namespace Iptv::Export

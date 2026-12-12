@@ -27,13 +27,16 @@ public:
     /** @brief 设置待探测的URL */
     void setUrl(const QString &url);
 
-    /** @brief 设置I/O超时（毫秒）；HTTP组播代理至少等待5秒，10000沿用不限时模式。 */
+    /** @brief 设置I/O超时（毫秒）；HTTP流代理至少等待5秒，10000沿用不限时模式。 */
     void setTimeout(int ms);
 
     /** @brief 精细扫描对瞬态失败最多重试两次；关闭时只探测一次。 */
     void setSlowScan(bool enabled);
 
 signals:
+    /** @brief packet_detection / media_info, for the scan status display. */
+    void probeStageChanged(const QString &stage);
+
     /** @brief 探测成功信号
      *  @param info 流媒体信息 */
     void probeSucceeded(const StreamInfo &info);

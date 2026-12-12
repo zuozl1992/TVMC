@@ -24,8 +24,14 @@ public:
     /** @brief 更新信号源记录 */
     bool updateSource(const TvSource &source);
 
-    /** @brief 插入或更新信号源（按IP去重） */
+    /** 更新代理转换标记，不改动频道源的其他字段。 */
+    bool setSourceUrlConverted(const QString &sourceUrl, bool converted);
+
+    /** @brief 插入或更新信号源（按完整URL去重；兼容旧调用方传入IP/端口） */
     bool upsertSource(const TvSource &source);
+
+    /** @brief 按数据库ID删除信号源，兼容没有IP的普通地址 */
+    bool deleteById(int id);
 
     /** @brief 删除指定IP的信号源 */
     bool deleteByIp(const QString &ip);
@@ -35,6 +41,12 @@ public:
 
     /** @brief 检查指定IP是否存在 */
     bool existsByIp(const QString &ip);
+
+    /** @brief 检查完整URL是否已存在 */
+    bool existsBySourceUrl(const QString &url);
+
+    /** @brief 按实际持久化URL检查源是否存在，兼容IP/端口输入 */
+    bool existsSource(const TvSource &source);
 
     /** @brief 获取所有信号源IP列表 */
     QStringList allIps();

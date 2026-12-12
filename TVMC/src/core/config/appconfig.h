@@ -20,7 +20,6 @@ class AppConfig : public QObject
     Q_PROPERTY(QString fileUrl READ fileUrl WRITE setFileUrl NOTIFY configChanged)
     Q_PROPERTY(QString groupAddress READ groupAddress WRITE setGroupAddress NOTIFY configChanged)
     Q_PROPERTY(QString groupPort READ groupPort WRITE setGroupPort NOTIFY configChanged)
-    Q_PROPERTY(int urlTypeIndex READ urlTypeIndex WRITE setUrlTypeIndex NOTIFY configChanged)
     Q_PROPERTY(bool addTestEnabled READ addTestEnabled WRITE setAddTestEnabled NOTIFY configChanged)
     Q_PROPERTY(bool outByOne READ outByOne WRITE setOutByOne NOTIFY configChanged)
     Q_PROPERTY(bool mergeChannels READ mergeChannels WRITE setMergeChannels NOTIFY configChanged)
@@ -37,7 +36,6 @@ class AppConfig : public QObject
     Q_PROPERTY(bool autoStep READ autoStep WRITE setAutoStep NOTIFY configChanged)
     Q_PROPERTY(bool useUrl READ useUrl WRITE setUseUrl NOTIFY configChanged)
     Q_PROPERTY(QString modelFilePath READ modelFilePath WRITE setModelFilePath NOTIFY configChanged)
-    Q_PROPERTY(bool addTs READ addTs WRITE setAddTs NOTIFY configChanged)
     Q_PROPERTY(bool slowScan READ slowScan WRITE setSlowScan NOTIFY configChanged)
 
 public:
@@ -68,9 +66,6 @@ public:
 
     QString groupPort() const;
     void setGroupPort(const QString &port);
-
-    int urlTypeIndex() const;
-    void setUrlTypeIndex(int index);
 
     bool addTestEnabled() const;
     void setAddTestEnabled(bool enabled);
@@ -120,9 +115,6 @@ public:
 
     QString modelFilePath() const;
     void setModelFilePath(const QString &path);
-
-    bool addTs() const;
-    void setAddTs(bool enabled);
 
     bool slowScan() const;
     void setSlowScan(bool enabled);

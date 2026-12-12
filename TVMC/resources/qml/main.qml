@@ -12,7 +12,7 @@ ApplicationWindow {
     visible: true
     width: 920
     height: 670
-    title: qsTr("TVMC - IPTV自动扫描&管理工具 V2.3")
+    title: qsTr("TVMC - IPTV自动扫描&管理工具 V%1").arg(Qt.application.version)
     Material.theme: Material.Light
     Material.primary: "#1976D2"
     Material.accent: "#FF6F00"
@@ -210,7 +210,7 @@ ApplicationWindow {
                 readOnly: true
                 wrapMode: TextArea.Wrap
                 font.pixelSize: 12
-                text: qsTr("TVMC v2.3 使用说明\n" +
+                text: qsTr("TVMC v%2 使用说明\n" +
                       "========================\n\n" +
                       "【频道源浏览】\n" +
                       "查看所有频道和信号源信息。\n" +
@@ -220,7 +220,7 @@ ApplicationWindow {
                       "- 右上角刷新按钮可手动刷新数据\n\n" +
                       "【频道编辑】\n" +
                       "编辑频道信息，修改即时保存到数据库。\n" +
-                      "- 双击单元格可编辑内容（频道ID、名称、分组、城市、描述、备注、LOGO）\n" +
+                      "- 双击单元格可编辑内容（频道ID、名称、分组、描述、备注、LOGO）\n" +
                       "- 编辑后按回车或点击其他位置自动保存\n" +
                       "- 支持分页浏览和点击表头排序\n\n" +
                       "【频道源检查】\n" +
@@ -267,8 +267,78 @@ ApplicationWindow {
                       "- 导出：导出Excel/CSV格式\n" +
                       "- 说明：显示本帮助\n" +
                       "- 配置路径：重新选择配置和数据库文件\n" +
-                      "- 修复：恢复出厂设置（删除所有数据）").arg("\\n")
+                      "- 修复：恢复出厂设置（删除所有数据）").arg("\\n").arg(Qt.application.version)
             }
+        }
+    }
+
+    Dialog {
+        id: aboutDialog
+        objectName: "aboutDialog"
+        title: ""
+        modal: true
+        x: (parent.width - width) / 2
+        y: (parent.height - height) / 2
+        standardButtons: Dialog.Ok
+        width: 650
+        height: 550
+        font.pixelSize: 11
+
+        contentItem: ColumnLayout {
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("TVMC 频道管理工具")
+                font.pixelSize: 20
+                font.bold: true
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 12
+                rowSpacing: 8
+
+                Label { text: qsTr("软件版本"); font.pixelSize: 12 }
+                Label { text: "v" + updateService.currentVersion; font.pixelSize: 12 }
+
+                Label { text: qsTr("Qt 版本"); font.pixelSize: 12 }
+                Label { text: qtVersion; font.pixelSize: 12 }
+
+                Label { text: qsTr("FFmpeg 版本"); font.pixelSize: 12 }
+                Label { text: ffmpegVersion; font.pixelSize: 12 }
+
+                Label { text: qsTr("项目地址"); font.pixelSize: 12 }
+                Text {
+                    text: "<a href=\"https://github.com/zuozl1992/TVMC\">https://github.com/zuozl1992/TVMC</a>"
+                    textFormat: Text.RichText
+                    font.pixelSize: 12
+                    onLinkActivated: function(link) { Qt.openUrlExternally(link) }
+                }
+
+                Label { text: qsTr("配置文件路径"); font.pixelSize: 12 }
+                Text {
+                    Layout.fillWidth: true
+                    text: "<a href=\"show-config\">" + configPath.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") + "</a>"
+                    textFormat: Text.RichText
+                    wrapMode: Text.WrapAnywhere
+                    font.pixelSize: 12
+                    onLinkActivated: function(link) { backend.showFileInFolder(configPath) }
+                }
+
+                Label { text: qsTr("数据库文件路径"); font.pixelSize: 12 }
+                Text {
+                    Layout.fillWidth: true
+                    text: "<a href=\"show-db\">" + dbPath.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") + "</a>"
+                    textFormat: Text.RichText
+                    wrapMode: Text.WrapAnywhere
+                    font.pixelSize: 12
+                    onLinkActivated: function(link) { backend.showFileInFolder(dbPath) }
+                }
+            }
+
+            Item { Layout.fillHeight: true }
         }
     }
 
@@ -441,10 +511,15 @@ ApplicationWindow {
 
         ScanTab {
             id: scanTab
+            onImportRequested: function(filePath) { settingsTab.importFile(filePath) }
         }
 
         SettingsTab {
             id: settingsTab
+            onCheckImportedChannelsRequested: {
+                tabBar.currentIndex = 2
+                checkTab.startTestCheck()
+            }
         }
     }
 
@@ -469,27 +544,27 @@ ApplicationWindow {
             IptvButton {
                 text: qsTr("说明")
                 style: "secondary"
-                Layout.preferredWidth: 150
+                Layout.preferredWidth: 120
                 onClicked: infoDialog.open()
             }
 
             IptvButton {
                 text: qsTr("配置路径")
                 style: "secondary"
-                Layout.preferredWidth: 150
+                Layout.preferredWidth: 120
                 onClicked: reconfigDialog.open()
             }
 
             IptvButton {
                 text: qsTr("修复")
                 style: "danger"
-                Layout.preferredWidth: 150
+                Layout.preferredWidth: 120
                 onClicked: resetDbDialog.open()
             }
 
             ComboBox {
                 id: languageCombo
-                Layout.preferredWidth: 150
+                Layout.preferredWidth: 120
                 implicitHeight: 26
                 font.pixelSize: 14
 
@@ -525,6 +600,13 @@ ApplicationWindow {
                 onActivated: function(index) {
                     languageManager.switchLanguage(model[index].value)
                 }
+            }
+
+            IptvButton {
+                text: qsTr("关于")
+                style: "secondary"
+                Layout.preferredWidth: 120
+                onClicked: aboutDialog.open()
             }
 
             Item { Layout.fillWidth: true }

@@ -51,15 +51,15 @@ Item {
     //获取列标题（支持翻译）
     function getColumnTitle(col) {
         var titles = [
-            qsTr("频道ID"), qsTr("频道"), qsTr("分组"), qsTr("城市"),
-            qsTr("描述"), qsTr("备注"), qsTr("LOGO")
+            qsTr("频道ID"), qsTr("频道"), qsTr("分组"),
+            qsTr("LOGO"), qsTr("描述")
         ]
         return titles[col] || ""
     }
 
     //获取列宽比例
     function getColumnRatio(col) {
-        var ratios = [0.10, 0.13, 0.08, 0.08, 0.18, 0.21, 0.22]
+        var ratios = [0.12, 0.18, 0.12, 0.18, 0.40]
         return ratios[col] || 0.1
     }
 
@@ -81,10 +81,8 @@ Item {
             case 0: va = a.channelId || ""; vb = b.channelId || ""; break;
             case 1: va = a.name || ""; vb = b.name || ""; break;
             case 2: va = a.group || ""; vb = b.group || ""; break;
-            case 3: va = a.city || ""; vb = b.city || ""; break;
+            case 3: va = a.logoName || ""; vb = b.logoName || ""; break;
             case 4: va = a.describe || ""; vb = b.describe || ""; break;
-            case 5: va = a.notes || ""; vb = b.notes || ""; break;
-            case 6: va = a.logoName || ""; vb = b.logoName || ""; break;
             default: va = a.channelId || ""; vb = b.channelId || "";
             }
             //尝试数字排序
@@ -187,7 +185,7 @@ Item {
                         spacing: 0
 
                         Repeater {
-                            model: 7
+                            model: 5
 
                             Rectangle {
                                 width: parent.width * getColumnRatio(index)
@@ -260,22 +258,56 @@ Item {
                                 onEditingFinished: text = editTab.saveField(modelData, "name", text)
                             }
 
-                            TextField {
+                            ComboBox {
+                                id: groupCombo
+                                objectName: "channelGroup_" + modelData.id
                                 width: parent.width * getColumnRatio(2); height: parent.height
-                                verticalAlignment: TextInput.AlignVCenter
-                                text: modelData.group || ""
+                                model: backend.channelGroupOptions
+                                textRole: "label"
+                                valueRole: "value"
+                                editable: false
+                                currentIndex: {
+                                    var options = backend.channelGroupOptions
+                                    for (var i = 0; i < options.length; i++) {
+                                        if (options[i].value === modelData.group)
+                                            return i
+                                    }
+                                    return -1
+                                }
+                                //历史分组只显示，不自动改写，也不加入可选列表。
+                                displayText: currentIndex >= 0 ? currentText : (modelData.group || "")
                                 font.pixelSize: 11
+                                leftPadding: 4
+                                rightPadding: 16
+                                topPadding: 0
+                                bottomPadding: 0
+                                popup.width: Math.max(width, 140)
+                                contentItem: Text {
+                                    text: groupCombo.displayText
+                                    font: groupCombo.font
+                                    verticalAlignment: Text.AlignVCenter
+                                    elide: Text.ElideRight
+                                }
+                                indicator: Text {
+                                    text: "▾"
+                                    font.pixelSize: 11
+                                    x: groupCombo.width - width - 4
+                                    y: (groupCombo.height - height) / 2
+                                }
                                 background: Rectangle { color: "transparent" }
-                                onEditingFinished: text = editTab.saveField(modelData, "group", text)
+                                onActivated: function(index) {
+                                    var saved = editTab.saveField(modelData, "group", valueAt(index))
+                                    currentIndex = indexOfValue(saved)
+                                }
                             }
 
                             TextField {
                                 width: parent.width * getColumnRatio(3); height: parent.height
                                 verticalAlignment: TextInput.AlignVCenter
-                                text: modelData.city || ""
+                                text: modelData.logoName || ""
                                 font.pixelSize: 11
                                 background: Rectangle { color: "transparent" }
-                                onEditingFinished: text = editTab.saveField(modelData, "city", text)
+                                onEditingFinished: text = editTab.saveField(modelData, "logoName", text)
                             }
 
                             TextField {
@@ -285,24 +317,6 @@ Item {
                                 font.pixelSize: 11
                                 background: Rectangle { color: "transparent" }
                                 onEditingFinished: text = editTab.saveField(modelData, "describe", text)
-                            }
-
-                            TextField {
-                                width: parent.width * getColumnRatio(5); height: parent.height
-                                verticalAlignment: TextInput.AlignVCenter
-                                text: modelData.notes || ""
-                                font.pixelSize: 11
-                                background: Rectangle { color: "transparent" }
-                                onEditingFinished: text = editTab.saveField(modelData, "notes", text)
-                            }
-
-                            TextField {
-                                width: parent.width * getColumnRatio(6); height: parent.height
-                                verticalAlignment: TextInput.AlignVCenter
-                                text: modelData.logoName || ""
-                                font.pixelSize: 11
-                                background: Rectangle { color: "transparent" }
-                                onEditingFinished: text = editTab.saveField(modelData, "logoName", text)
                             }
                         }
                     }

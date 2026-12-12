@@ -6,6 +6,21 @@ import "../IptvComponents"
 
 Item {
     id: settingsTab
+    signal checkImportedChannelsRequested()
+    property int importedCount: 0
+
+    function importFile(filePath) {
+        if (filePath.length === 0) return
+        backend.importFilePath = filePath
+        const count = backend.runImport(filePath)
+        importedCount = count
+        importResultDialog.text = count > 1
+            ? qsTr("导入成功，共导入 %1 条记录。是否开始检查导入频道？").arg(count)
+            : count > 0
+                ? qsTr("导入成功，共导入 %1 条记录").arg(count)
+                : qsTr("导入失败，请检查文件格式")
+        importResultDialog.open()
+    }
 
     FolderDialog {
         id: exportLogsDialog
@@ -55,7 +70,6 @@ Item {
             leGroupAddress.text = backend.groupAddress
             leGroupPort.text = backend.groupPort
             cbAddTest.checked = backend.addTestEnabled
-            cbUrlType.currentIndex = backend.urlTypeIndex
             cbRemoveRepeat.checked = backend.mergeChannels
             cbOutAddLogo.checked = backend.addLogoEnabled
             cbOutAddHD.checked = backend.addHdSuffix
@@ -144,8 +158,6 @@ Item {
                             spacing: 4
                             Label { text: qsTr("单播服务地址"); font.pixelSize: 11; Layout.preferredWidth: 70 }
                             TextField { id: leUrlFirst; Layout.fillWidth: true; font.pixelSize: 11; implicitHeight: 24; topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4; onTextChanged: backend.httpUrl = text }
-                            Label { text: qsTr("协议"); font.pixelSize: 11 }
-                            ComboBox { id: cbUrlType; model: ["udp", "rtp"]; font.pixelSize: 11; implicitHeight: 28; implicitWidth: 80; onCurrentIndexChanged: backend.urlTypeIndex = currentIndex }
                         }
 
                         RowLayout {
@@ -202,9 +214,9 @@ Item {
                         width: parent.width
                         spacing: 4
                         Label { text: qsTr("组播地址"); font.pixelSize: 11; Layout.preferredWidth: 70 }
-                        TextField { id: leGroupAddress; Layout.fillWidth: true; Layout.minimumWidth: 0; font.pixelSize: 11; implicitHeight: 24; topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4; onTextChanged: backend.groupAddress = text }
+                        TextField { id: leGroupAddress; Layout.fillWidth: true; Layout.preferredWidth: 80; Layout.minimumWidth: 50; font.pixelSize: 11; implicitHeight: 24; topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4; onTextChanged: backend.groupAddress = text }
                         Label { text: qsTr("端口"); font.pixelSize: 11 }
-                        TextField { id: leGroupPort; Layout.preferredWidth: 80; Layout.minimumWidth: 50; font.pixelSize: 11; implicitHeight: 24; topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4; onTextChanged: backend.groupPort = text }
+                        TextField { id: leGroupPort; Layout.fillWidth: true; Layout.preferredWidth: 80; Layout.minimumWidth: 50; font.pixelSize: 11; implicitHeight: 24; topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4; onTextChanged: backend.groupPort = text }
                         CheckBox { id: cbAddTest; text: qsTr("包含测试"); font.pixelSize: 11; implicitHeight: 24; onCheckedChanged: backend.addTestEnabled = checked }
                         IptvSmallButton { text: qsTr("生成扫描文件"); onClicked: saveScanFileDialog.open() }
                     }
@@ -227,18 +239,7 @@ Item {
 
                             Repeater {
                                 id: groupRepeater
-                                model: [
-                                    { value: "央视", label: qsTr("央视") },
-                                    { value: "卫视", label: qsTr("卫视") },
-                                    { value: "付费", label: qsTr("付费") },
-                                    { value: "教育", label: qsTr("教育") },
-                                    { value: "地方", label: qsTr("地方") },
-                                    { value: "国际", label: qsTr("国际") },
-                                    { value: "购物", label: qsTr("购物") },
-                                    { value: "广播", label: qsTr("广播") },
-                                    { value: "临时", label: qsTr("临时") },
-                                    { value: "测试", label: qsTr("测试") }
-                                ]
+                                model: backend.channelGroupOptions
 
                                 CheckBox {
                                     text: modelData.label
@@ -339,18 +340,9 @@ Item {
                         Label { id: lbFilePath; Layout.fillWidth: true; text: backend.importFilePath; elide: Text.ElideMiddle; font.pixelSize: 11 }
                         IptvSmallButton { text: qsTr("选择文件"); onClicked: importFileDialog.open() }
                         IptvSmallButton {
+                            id: btnImport
                             text: qsTr("导入")
-                            onClicked: {
-                                if (backend.importFilePath.length > 0) {
-                                    var count = backend.runImport(backend.importFilePath)
-                                    if (count > 0) {
-                                        importResultDialog.text = qsTr("导入成功，共导入 %1 条记录").arg(count)
-                                    } else {
-                                        importResultDialog.text = qsTr("导入失败，请检查文件格式")
-                                    }
-                                    importResultDialog.open()
-                                }
-                            }
+                            onClicked: settingsTab.importFile(backend.importFilePath)
                         }
                     }
                 }
@@ -360,16 +352,25 @@ Item {
         //导入结果对话框
         Dialog {
             id: importResultDialog
+            objectName: "importResultDialog"
             title: qsTr("导入结果")
             modal: true
+            width: Math.min(settingsTab.width - 24, 440)
             x: (parent.width - width) / 2
             y: (parent.height - height) / 2
-            standardButtons: Dialog.Ok
+            standardButtons: settingsTab.importedCount > 1
+                ? Dialog.Yes | Dialog.No : Dialog.Ok
             property alias text: resultLabel.text
+
+            onAccepted: {
+                if (settingsTab.importedCount > 1)
+                    settingsTab.checkImportedChannelsRequested()
+            }
 
             Label {
                 id: resultLabel
                 font.pixelSize: 12
+                wrapMode: Text.Wrap
             }
         }
     }
@@ -383,7 +384,6 @@ Item {
         leGroupAddress.text = backend.groupAddress
         leGroupPort.text = backend.groupPort
         cbAddTest.checked = backend.addTestEnabled
-        cbUrlType.currentIndex = backend.urlTypeIndex
         cbRemoveRepeat.checked = backend.mergeChannels
         cbOutAddLogo.checked = backend.addLogoEnabled
         cbOutAddHD.checked = backend.addHdSuffix

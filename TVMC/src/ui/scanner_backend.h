@@ -37,7 +37,6 @@ class ScannerBackend : public QObject
     Q_PROPERTY(int threadMax READ threadMax WRITE setThreadMax NOTIFY configChanged)
     Q_PROPERTY(int timeout READ timeout WRITE setTimeout NOTIFY configChanged)
     Q_PROPERTY(bool autoStep READ autoStep WRITE setAutoStep NOTIFY configChanged)
-    Q_PROPERTY(bool addTs READ addTs WRITE setAddTs NOTIFY configChanged)
     Q_PROPERTY(bool slowScan READ slowScan WRITE setSlowScan NOTIFY configChanged)
     Q_PROPERTY(bool useUrl READ useUrl WRITE setUseUrl NOTIFY configChanged)
 
@@ -66,8 +65,6 @@ public:
     void setTimeout(int ms);
     bool autoStep() const;
     void setAutoStep(bool enabled);
-    bool addTs() const;
-    void setAddTs(bool enabled);
     bool slowScan() const;
     void setSlowScan(bool enabled);
     bool useUrl() const;
@@ -122,7 +119,6 @@ private:
     int m_threadMax = 8;
     int m_timeout = 500;
     bool m_autoStep = false;
-    bool m_addTs = false;
     bool m_slowScan = false;
     bool m_useUrl = true;
 };

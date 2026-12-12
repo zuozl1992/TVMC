@@ -4,10 +4,6 @@
 <context>
     <name>main</name>
     <message>
-        <source>TVMC - IPTV自动扫描&amp;管理工具 V2.3</source>
-        <translation>TVMC - IPTV Auto Scan &amp; Management Tool V2.3</translation>
-    </message>
-    <message>
         <source>频道编辑</source>
         <translation>Channel Edit</translation>
     </message>
@@ -140,7 +136,91 @@
         <translation>TVMC Help</translation>
     </message>
     <message>
-        <source>TVMC v2.3 使用说明
+        <source>文本文件(*.txt)</source>
+        <translation>Text Files (*.txt)</translation>
+    </message>
+    <message>
+        <source>m3u(*.m3u)</source>
+        <translation>M3U Files (*.m3u)</translation>
+    </message>
+    <message>
+        <source>txt(*.txt)</source>
+        <translation>Text Files (*.txt)</translation>
+    </message>
+    <message>
+        <source>Excel(*.xlsx)</source>
+        <translation>Excel Workbooks (*.xlsx)</translation>
+    </message>
+    <message>
+        <source>CSV(*.csv)</source>
+        <translation>CSV Files (*.csv)</translation>
+    </message>
+    <message>
+        <source>软件更新</source>
+        <translation>Software Update</translation>
+    </message>
+    <message>
+        <source>当前版本：%1</source>
+        <translation>Current version: %1</translation>
+    </message>
+    <message>
+        <source>下载进度：%1%</source>
+        <translation>Download progress: %1%</translation>
+    </message>
+    <message>
+        <source>下载文件：%1</source>
+        <translation>Downloaded file: %1</translation>
+    </message>
+    <message>
+        <source>下载更新</source>
+        <translation>Download Update</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>打开下载目录</source>
+        <translation>Open Download Folder</translation>
+    </message>
+    <message>
+        <source>TVMC - IPTV自动扫描&amp;管理工具 V%1</source>
+        <translation>TVMC - IPTV Auto Scan &amp; Management Tool V%1</translation>
+    </message>
+    <message>
+        <source>关于</source>
+        <translation>About</translation>
+    </message>
+    <message>
+        <source>TVMC 频道管理工具</source>
+        <translation>TVMC Channel Management Tool</translation>
+    </message>
+    <message>
+        <source>软件版本</source>
+        <translation>Version</translation>
+    </message>
+    <message>
+        <source>Qt 版本</source>
+        <translation>Qt version</translation>
+    </message>
+    <message>
+        <source>FFmpeg 版本</source>
+        <translation>FFmpeg version</translation>
+    </message>
+    <message>
+        <source>项目地址</source>
+        <translation>Project</translation>
+    </message>
+    <message>
+        <source>配置文件路径</source>
+        <translation>Configuration file</translation>
+    </message>
+    <message>
+        <source>数据库文件路径</source>
+        <translation>Database file</translation>
+    </message>
+    <message>
+        <source>TVMC v%2 使用说明
 ========================
 
 【频道源浏览】
@@ -152,7 +232,7 @@
 
 【频道编辑】
 编辑频道信息，修改即时保存到数据库。
-- 双击单元格可编辑内容（频道ID、名称、分组、城市、描述、备注、LOGO）
+- 双击单元格可编辑内容（频道ID、名称、分组、描述、备注、LOGO）
 - 编辑后按回车或点击其他位置自动保存
 - 支持分页浏览和点击表头排序
 
@@ -206,7 +286,7 @@
 - 说明：显示本帮助
 - 配置路径：重新选择配置和数据库文件
 - 修复：恢复出厂设置（删除所有数据）</source>
-        <translation>TVMC v2.3 User Guide
+        <translation>TVMC v%2 User Guide
 ========================
 
 [Channel Browse]
@@ -218,7 +298,7 @@ View all channels and their sources.
 
 [Channel Edit]
 Edit channel information; changes are saved to the database immediately.
-- Double-click a cell to edit the channel ID, name, group, city, description, notes, or logo.
+- Double-click a cell to edit the channel ID, name, group, description, notes, or logo.
 - Press Enter or click elsewhere to save.
 - Paging and sorting by column header are supported.
 
@@ -273,54 +353,6 @@ Scan IPTV streaming URLs in batches.
 - Reconfigure: select the configuration and database files again.
 - Reset: restore factory settings and delete all data.</translation>
     </message>
-    <message>
-        <source>文本文件(*.txt)</source>
-        <translation>Text Files (*.txt)</translation>
-    </message>
-    <message>
-        <source>m3u(*.m3u)</source>
-        <translation>M3U Files (*.m3u)</translation>
-    </message>
-    <message>
-        <source>txt(*.txt)</source>
-        <translation>Text Files (*.txt)</translation>
-    </message>
-    <message>
-        <source>Excel(*.xlsx)</source>
-        <translation>Excel Workbooks (*.xlsx)</translation>
-    </message>
-    <message>
-        <source>CSV(*.csv)</source>
-        <translation>CSV Files (*.csv)</translation>
-    </message>
-    <message>
-        <source>软件更新</source>
-        <translation>Software Update</translation>
-    </message>
-    <message>
-        <source>当前版本：%1</source>
-        <translation>Current version: %1</translation>
-    </message>
-    <message>
-        <source>下载进度：%1%</source>
-        <translation>Download progress: %1%</translation>
-    </message>
-    <message>
-        <source>下载文件：%1</source>
-        <translation>Downloaded file: %1</translation>
-    </message>
-    <message>
-        <source>下载更新</source>
-        <translation>Download Update</translation>
-    </message>
-    <message>
-        <source>取消</source>
-        <translation>Cancel</translation>
-    </message>
-    <message>
-        <source>打开下载目录</source>
-        <translation>Open Download Folder</translation>
-    </message>
 </context>
 <context>
     <name>BrowseTab</name>
@@ -339,10 +371,6 @@ Scan IPTV streaming URLs in batches.
     <message>
         <source>地址</source>
         <translation>IP</translation>
-    </message>
-    <message>
-        <source>端口</source>
-        <translation>Port</translation>
     </message>
     <message>
         <source>宽</source>
@@ -400,16 +428,8 @@ Scan IPTV streaming URLs in batches.
         <translation>Group</translation>
     </message>
     <message>
-        <source>城市</source>
-        <translation>City</translation>
-    </message>
-    <message>
         <source>描述</source>
         <translation>Desc</translation>
-    </message>
-    <message>
-        <source>备注</source>
-        <translation>Notes</translation>
     </message>
     <message>
         <source>LOGO</source>
@@ -560,7 +580,7 @@ Scan IPTV streaming URLs in batches.
     </message>
     <message>
         <source>检测到HLG、分辨率或帧率与已保存数据不一致，是否保存当前检测结果？</source>
-        <translation>HLG, resolution, or FPS differs from saved data. Save the current check results?</translation>
+        <translation>HLG, resolution, or frame rate differs from the saved data. Save these changes?</translation>
     </message>
     <message>
         <source>频道预览</source>
@@ -575,16 +595,24 @@ Scan IPTV streaming URLs in batches.
         <translation>Create Channel</translation>
     </message>
     <message>
-        <source>频道"%1"不存在，是否创建？</source>
-        <translation>Channel "%1" does not exist. Create it?</translation>
-    </message>
-    <message>
         <source>频道源已更新</source>
         <translation>Channel source updated</translation>
     </message>
     <message>
         <source>数据已变更</source>
         <translation>Unsaved Changes</translation>
+    </message>
+    <message>
+        <source>频道&quot;%1&quot;不存在，是否创建？</source>
+        <translation>Channel &quot;%1&quot; does not exist. Create it?</translation>
+    </message>
+    <message>
+        <source>尚未配置 EPG 地址，建议在编辑频道前到“软件配置 → 服务器配置”中填写，以自动匹配频道 ID。</source>
+        <translation>No EPG URL is configured. Before editing channels, we recommend setting it in Software Settings → Server Settings to automatically match channel IDs.</translation>
+    </message>
+    <message>
+        <source>代理转换</source>
+        <translation>Proxy conversion</translation>
     </message>
 </context>
 <context>
@@ -644,10 +672,6 @@ Scan IPTV streaming URLs in batches.
     <message>
         <source>单播服务地址</source>
         <translation>Unicast URL</translation>
-    </message>
-    <message>
-        <source>协议</source>
-        <translation>Protocol</translation>
     </message>
     <message>
         <source>Logo服务地址</source>
@@ -789,17 +813,13 @@ Scan IPTV streaming URLs in batches.
         <source>查看更新</source>
         <translation>View Update</translation>
     </message>
+    <message>
+        <source>导入成功，共导入 %1 条记录。是否开始检查导入频道？</source>
+        <translation>Import successful: %1 records imported. Start checking the imported channels?</translation>
+    </message>
 </context>
 <context>
     <name>ScanTab</name>
-    <message>
-        <source>检测到组播地址，当前线程数不为1，可能导致扫描不全。建议将线程数设为1。是否继续扫描？</source>
-        <translation>Multicast addresses detected with a thread count other than 1. Some channels may be missed. A thread count of 1 is recommended. Continue scanning?</translation>
-    </message>
-    <message>
-        <source>    组播扫描建议线程数设为1；普通扫描失败不重试，精细扫描对暂时性失败最多重试2次。</source>
-        <translation>    For multicast, 1 thread is recommended. Normal scans do not retry failures; fine scans retry transient failures up to twice.</translation>
-    </message>
     <message>
         <source>扫描地址</source>
         <translation>Scan Address</translation>
@@ -835,10 +855,6 @@ Scan IPTV streaming URLs in batches.
     <message>
         <source>自动跳过</source>
         <translation>Auto Skip</translation>
-    </message>
-    <message>
-        <source>添加TS</source>
-        <translation>Add TS</translation>
     </message>
     <message>
         <source>精细扫描</source>
@@ -901,10 +917,6 @@ Scan IPTV streaming URLs in batches.
         <translation>1. For LAN using soft router multicast-to-unicast</translation>
     </message>
     <message>
-        <source>    a.HTTP组播代理的I/O超时至少为5000ms；打开流和获取视频信息分别限时10秒和20秒，10000仍表示不限时。</source>
-        <translation>    a. HTTP multicast proxies use at least 5000ms per I/O wait. Opening and stream analysis have separate 10s and 20s budgets; 10000 still means unlimited.</translation>
-    </message>
-    <message>
         <source>    b.并发线程数量应根据udpxy最大连接数和软路由性能设置，线程越多不一定越快；</source>
         <translation>    b. Set threads according to udpxy connection limits and router performance; more threads are not always faster;</translation>
     </message>
@@ -940,6 +952,30 @@ Scan IPTV streaming URLs in batches.
         <source>失败</source>
         <translation>Failed</translation>
     </message>
+    <message>
+        <source>检测到HTTP代理地址，当前线程数不为1，可能导致扫描不全。建议将线程数设为1。是否继续扫描？</source>
+        <translation>HTTP proxy addresses detected with a thread count other than 1. Some channels may be missed. A thread count of 1 is recommended. Continue scanning?</translation>
+    </message>
+    <message>
+        <source>    HTTP代理扫描建议线程数设为1；直接RTP/UDP地址不提示。普通扫描失败不重试，精细扫描对暂时性失败最多重试2次。</source>
+        <translation>    For HTTP proxies, 1 thread is recommended; direct RTP/UDP addresses do not trigger a warning. Normal scans do not retry failures; fine scans retry transient failures up to twice.</translation>
+    </message>
+    <message>
+        <source>    a.HTTP代理（rtp/udp/rtsp/http）的I/O超时至少为5000ms；打开流和获取视频信息分别限时10秒和20秒，10000仍表示不限时。</source>
+        <translation>    a. HTTP proxies (rtp/udp/rtsp/http) use at least 5000ms per I/O wait. Opening and stream analysis have separate 10s and 20s budgets; 10000 still means unlimited.</translation>
+    </message>
+    <message>
+        <source>保存扫描文件失败</source>
+        <translation>Failed to save scan results</translation>
+    </message>
+    <message>
+        <source>自动导入</source>
+        <translation>Automatic Import</translation>
+    </message>
+    <message>
+        <source>扫描文件已保存，是否自动导入频道？</source>
+        <translation>Scan results saved. Import the channels now?</translation>
+    </message>
 </context>
 <context>
     <name>Iptv::Ui::ScannerBackend</name>
@@ -962,6 +998,14 @@ Scan IPTV streaming URLs in batches.
     <message>
         <source>扫描完成</source>
         <translation>Scan complete</translation>
+    </message>
+    <message>
+        <source>等待数据包</source>
+        <translation>Waiting for packets</translation>
+    </message>
+    <message>
+        <source>获取媒体信息</source>
+        <translation>Reading media information</translation>
     </message>
 </context>
 <context>
@@ -1002,6 +1046,10 @@ Scan IPTV streaming URLs in batches.
         <source>未知的类型</source>
         <translation>Unknown type</translation>
     </message>
+    <message>
+        <source>无法保存代理转换设置。</source>
+        <translation>Could not save the proxy conversion setting.</translation>
+    </message>
 </context>
 <context>
     <name>Iptv::Logic::GuideManager</name>
@@ -1010,16 +1058,16 @@ Scan IPTV streaming URLs in batches.
         <translation>Could not start the EPG download.</translation>
     </message>
     <message>
-        <source>无法解压 EPG 文件，请检查文件格式及 gzip 是否可用。</source>
-        <translation>Could not decompress the EPG file. Check its format and whether gzip is available.</translation>
-    </message>
-    <message>
         <source>下载的文件不是有效的 XMLTV 节目指南。</source>
         <translation>The downloaded file is not a valid XMLTV guide.</translation>
     </message>
     <message>
         <source>无法写入 EPG 缓存。</source>
         <translation>Could not write the EPG cache.</translation>
+    </message>
+    <message>
+        <source>无法解压 EPG 文件，文件可能已损坏或下载不完整。</source>
+        <translation>Could not decompress the EPG file. It may be corrupted or incompletely downloaded.</translation>
     </message>
 </context>
 <context>
@@ -1127,7 +1175,7 @@ Scan IPTV streaming URLs in batches.
         <translation>IPTV Manager Help</translation>
     </message>
     <message>
-        <source>IPTV管理 v2.0 使用说明
+        <source>IPTV管理 v%2 使用说明
 ========================
 
 【频道源浏览】
@@ -1139,7 +1187,7 @@ Scan IPTV streaming URLs in batches.
 
 【频道编辑】
 编辑频道信息，修改即时保存到数据库。
-- 双击单元格可编辑内容（频道ID、名称、分组、城市、描述、备注、LOGO）
+- 双击单元格可编辑内容（频道ID、名称、分组、描述、备注、LOGO）
 - 编辑后按回车或点击其他位置自动保存
 - 支持分页浏览和点击表头排序
 
@@ -1186,7 +1234,7 @@ Scan IPTV streaming URLs in batches.
 - 说明：显示本帮助
 - 配置路径：重新选择配置和数据库文件
 - 修复：恢复出厂设置（删除所有数据）</source>
-        <translation>IPTV Manager v2.0 User Guide
+        <translation>IPTV Manager v%2 User Guide
 ========================
 
 [Channel Browse]
@@ -1198,7 +1246,7 @@ View all channels and their sources.
 
 [Channel Edit]
 Edit channel information; changes are saved to the database immediately.
-- Double-click a cell to edit the channel ID, name, group, city, description, notes, or logo.
+- Double-click a cell to edit the channel ID, name, group, description, notes, or logo.
 - Press Enter or click elsewhere to save.
 - Paging and sorting by column header are supported.
 
@@ -1275,6 +1323,14 @@ Manage server URLs and export settings.
     <message>
         <source>解码失败</source>
         <translation>Decoding failed</translation>
+    </message>
+    <message>
+        <source>检查已取消</source>
+        <translation>Check cancelled</translation>
+    </message>
+    <message>
+        <source>检查超时，请重试</source>
+        <translation>Check timed out. Please try again.</translation>
     </message>
 </context>
 <context>
@@ -1447,6 +1503,29 @@ Manage server URLs and export settings.
     <message>
         <source>无法打开下载目录，请根据文件路径手动打开。</source>
         <translation>Cannot open the download folder. Please open the file location manually.</translation>
+    </message>
+    <message>
+        <source>更新服务器暂时限制请求（HTTP 429），请在 %1 秒后重试。</source>
+        <translation>The update server is temporarily limiting requests (HTTP 429). Please try again in %1 seconds.</translation>
+    </message>
+</context>
+<context>
+    <name>Iptv::Logic::CheckService</name>
+    <message>
+        <source>此源地址无法进行代理转换，仅支持 UDP、RTP、HTTP、RTSP 地址</source>
+        <translation>This source cannot be proxy-converted. Supported schemes are UDP, RTP, HTTP, and RTSP.</translation>
+    </message>
+    <message>
+        <source>UDP/RTP 源地址必须包含有效端口</source>
+        <translation>UDP/RTP source URLs must include a valid port.</translation>
+    </message>
+    <message>
+        <source>请在软件配置中填写有效的单播服务地址（HTTP/HTTPS）</source>
+        <translation>Enter a valid unicast server URL (HTTP/HTTPS) in Settings.</translation>
+    </message>
+    <message>
+        <source>源地址为空，无法检查</source>
+        <translation>The source URL is empty and cannot be checked.</translation>
     </message>
 </context>
 </TS>

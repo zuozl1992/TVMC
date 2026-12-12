@@ -8,6 +8,7 @@ import "../IptvComponents"
 Item {
     id: scanTab
     property bool initialized: false
+    signal importRequested(string filePath)
 
     //更新URL输入框（配置加载后调用）
     function updateUrlField() {
@@ -49,7 +50,7 @@ Item {
 
         contentItem: Label {
             wrapMode: Text.Wrap
-            text: qsTr("检测到组播地址，当前线程数不为1，可能导致扫描不全。建议将线程数设为1。是否继续扫描？")
+            text: qsTr("检测到HTTP代理地址，当前线程数不为1，可能导致扫描不全。建议将线程数设为1。是否继续扫描？")
         }
 
         onAccepted: scannerBackend.startScan(scanInput, useUrl, true)
@@ -67,15 +68,18 @@ Item {
     //警告对话框
     Dialog {
         id: warningDialog
+        objectName: "scanWarningDialog"
         title: qsTr("警告")
         modal: true
+        width: Math.min(scanTab.width - 32, 420)
         x: (parent.width - width) / 2
         y: (parent.height - height) / 2
         standardButtons: Dialog.Ok
         property alias text: warningLabel.text
 
-        Label {
+        contentItem: Label {
             id: warningLabel
+            wrapMode: Text.Wrap
         }
     }
 
@@ -86,8 +90,34 @@ Item {
         nameFilters: [qsTr("mc文件(*.mc)")]
         fileMode: FileDialog.SaveFile
         onAccepted: {
-            scannerBackend.saveResults(filePaths.toLocalFile(selectedFile))
+            const path = filePaths.toLocalFile(selectedFile)
+            if (scannerBackend.saveResults(path)) {
+                importConfirmationDialog.filePath = path
+                importConfirmationDialog.open()
+            } else {
+                warningDialog.text = qsTr("保存扫描文件失败")
+                warningDialog.open()
+            }
         }
+    }
+
+    Dialog {
+        id: importConfirmationDialog
+        objectName: "scanResultImportConfirmationDialog"
+        title: qsTr("自动导入")
+        modal: true
+        width: Math.min(scanTab.width - 32, 420)
+        x: (parent.width - width) / 2
+        y: (parent.height - height) / 2
+        standardButtons: Dialog.Yes | Dialog.No
+        property string filePath: ""
+
+        contentItem: Label {
+            text: qsTr("扫描文件已保存，是否自动导入频道？")
+            wrapMode: Text.Wrap
+        }
+
+        onAccepted: scanTab.importRequested(filePath)
     }
 
     //文件打开对话框
@@ -232,15 +262,6 @@ Item {
                     implicitHeight: 22
                     checked: scannerBackend.autoStep
                     onCheckedChanged: scannerBackend.autoStep = checked
-                }
-
-                CheckBox {
-                    id: cbAddTS
-                    text: qsTr("添加TS")
-                    font.pixelSize: 11
-                    implicitHeight: 22
-                    checked: scannerBackend.addTs
-                    onCheckedChanged: scannerBackend.addTs = checked
                 }
 
                 CheckBox {
@@ -424,8 +445,8 @@ Item {
     Component.onCompleted: {
         //显示使用帮助
         tbLog.append(qsTr("1.对于局域网使用软路由组播转单播地址"))
-        tbLog.append(qsTr("    a.HTTP组播代理的I/O超时至少为5000ms；打开流和获取视频信息分别限时10秒和20秒，10000仍表示不限时。"))
-        tbLog.append(qsTr("    组播扫描建议线程数设为1；普通扫描失败不重试，精细扫描对暂时性失败最多重试2次。"))
+        tbLog.append(qsTr("    a.HTTP代理（rtp/udp/rtsp/http）的I/O超时至少为5000ms；打开流和获取视频信息分别限时10秒和20秒，10000仍表示不限时。"))
+        tbLog.append(qsTr("    HTTP代理扫描建议线程数设为1；直接RTP/UDP地址不提示。普通扫描失败不重试，精细扫描对暂时性失败最多重试2次。"))
         tbLog.append(qsTr("    b.并发线程数量应根据udpxy最大连接数和软路由性能设置，线程越多不一定越快；"))
         tbLog.append(qsTr("    c.udpxy会在长时间多连接轮询的不定期崩溃，建议不要选择过多的地址。"))
         tbLog.append(qsTr("    d.一般同一个ip地址只会部署一个频道，可以勾选发现相同IP已有成功地址后自动跳过后续"))

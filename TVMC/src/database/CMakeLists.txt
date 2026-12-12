@@ -7,6 +7,7 @@ add_library(iptv_database STATIC
     channel_repository.cpp
     source_repository.h
     source_repository.cpp
+    source_query.h
     sql_query_model_qml.h
     sql_query_model_qml.cpp
     types.h

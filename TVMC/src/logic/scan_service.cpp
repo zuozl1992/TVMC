@@ -114,6 +114,11 @@ void ScanService::scheduleNext()
         probe->setSlowScan(m_slowScan);
         m_probes.insert(probe);
 
+        connect(probe, &Multimedia::ScannerStreamProbe::probeStageChanged,
+                this, [this, url](const QString &stage) {
+            if (!m_stopping) emit currentStageChanged(url, stage);
+        });
+
         connect(probe, &Multimedia::ScannerStreamProbe::probeSucceeded,
                 this, [this](const Multimedia::StreamInfo &info) {
             if (m_stopping) return;

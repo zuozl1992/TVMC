@@ -18,8 +18,8 @@ public:
     explicit DatabaseManager(const QString &dbPath, QObject *parent = nullptr);
     ~DatabaseManager();
 
-    /** @brief 打开数据库连接
-     *  @return 是否打开成功 */
+    /** @brief 打开数据库连接并自动升级表结构
+     *  @return 是否打开且升级成功；升级失败时回滚并关闭连接 */
     bool open();
 
     /** @brief 关闭数据库连接 */

@@ -1,4 +1,5 @@
 #include "database_manager.h"
+#include "schema_manager.h"
 #include <QSqlQuery>
 #include <QSqlError>
 #include <QFile>
@@ -26,7 +27,8 @@ bool DatabaseManager::open()
     }
     
     //添加SQLite数据库连接
-    m_db = QSqlDatabase::addDatabase("QSQLITE");
+    if (!m_db.isValid())
+        m_db = QSqlDatabase::addDatabase("QSQLITE");
     m_db.setDatabaseName(m_dbPath);
     
     if (!m_db.open()) {
@@ -36,7 +38,17 @@ bool DatabaseManager::open()
     
     //启用外键约束
     QSqlQuery query(m_db);
-    query.exec("PRAGMA foreign_keys = ON");
+    if (!query.exec("PRAGMA foreign_keys = ON")) {
+        qCritical() << "Failed to enable foreign keys:" << query.lastError().text();
+        close();
+        return false;
+    }
+    query.finish();
+    if (!SchemaManager::ensureSchema(m_db)) {
+        qCritical() << "Failed to upgrade database:" << m_dbPath;
+        close();
+        return false;
+    }
     
     qInfo() << "Database opened:" << m_dbPath;
     return true;

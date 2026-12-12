@@ -4,10 +4,6 @@
 <context>
     <name>main</name>
     <message>
-        <source>TVMC - IPTV自动扫描&amp;管理工具 V2.3</source>
-        <translation>TVMC - IPTV自动扫描&amp;管理工具 V2.3</translation>
-    </message>
-    <message>
         <source>频道编辑</source>
         <translation>频道编辑</translation>
     </message>
@@ -140,7 +136,91 @@
         <translation>TVMC 使用说明</translation>
     </message>
     <message>
-        <source>TVMC v2.3 使用说明
+        <source>文本文件(*.txt)</source>
+        <translation>文本文件(*.txt)</translation>
+    </message>
+    <message>
+        <source>m3u(*.m3u)</source>
+        <translation>m3u(*.m3u)</translation>
+    </message>
+    <message>
+        <source>txt(*.txt)</source>
+        <translation>txt(*.txt)</translation>
+    </message>
+    <message>
+        <source>Excel(*.xlsx)</source>
+        <translation>Excel(*.xlsx)</translation>
+    </message>
+    <message>
+        <source>CSV(*.csv)</source>
+        <translation>CSV(*.csv)</translation>
+    </message>
+    <message>
+        <source>软件更新</source>
+        <translation>软件更新</translation>
+    </message>
+    <message>
+        <source>当前版本：%1</source>
+        <translation>当前版本：%1</translation>
+    </message>
+    <message>
+        <source>下载进度：%1%</source>
+        <translation>下载进度：%1%</translation>
+    </message>
+    <message>
+        <source>下载文件：%1</source>
+        <translation>下载文件：%1</translation>
+    </message>
+    <message>
+        <source>下载更新</source>
+        <translation>下载更新</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>打开下载目录</source>
+        <translation>打开下载目录</translation>
+    </message>
+    <message>
+        <source>TVMC - IPTV自动扫描&amp;管理工具 V%1</source>
+        <translation>TVMC - IPTV自动扫描&amp;管理工具 V%1</translation>
+    </message>
+    <message>
+        <source>关于</source>
+        <translation>关于</translation>
+    </message>
+    <message>
+        <source>TVMC 频道管理工具</source>
+        <translation>TVMC 频道管理工具</translation>
+    </message>
+    <message>
+        <source>软件版本</source>
+        <translation>软件版本</translation>
+    </message>
+    <message>
+        <source>项目地址</source>
+        <translation>项目地址</translation>
+    </message>
+    <message>
+        <source>配置文件路径</source>
+        <translation>配置文件路径</translation>
+    </message>
+    <message>
+        <source>数据库文件路径</source>
+        <translation>数据库文件路径</translation>
+    </message>
+    <message>
+        <source>Qt 版本</source>
+        <translation>Qt 版本</translation>
+    </message>
+    <message>
+        <source>FFmpeg 版本</source>
+        <translation>FFmpeg 版本</translation>
+    </message>
+    <message>
+        <source>TVMC v%2 使用说明
 ========================
 
 【频道源浏览】
@@ -152,7 +232,7 @@
 
 【频道编辑】
 编辑频道信息，修改即时保存到数据库。
-- 双击单元格可编辑内容（频道ID、名称、分组、城市、描述、备注、LOGO）
+- 双击单元格可编辑内容（频道ID、名称、分组、描述、备注、LOGO）
 - 编辑后按回车或点击其他位置自动保存
 - 支持分页浏览和点击表头排序
 
@@ -206,7 +286,7 @@
 - 说明：显示本帮助
 - 配置路径：重新选择配置和数据库文件
 - 修复：恢复出厂设置（删除所有数据）</source>
-        <translation>TVMC v2.3 使用说明
+        <translation>TVMC v%2 使用说明
 ========================
 
 【频道源浏览】
@@ -218,7 +298,7 @@
 
 【频道编辑】
 编辑频道信息，修改即时保存到数据库。
-- 双击单元格可编辑内容（频道ID、名称、分组、城市、描述、备注、LOGO）
+- 双击单元格可编辑内容（频道ID、名称、分组、描述、备注、LOGO）
 - 编辑后按回车或点击其他位置自动保存
 - 支持分页浏览和点击表头排序
 
@@ -273,54 +353,6 @@
 - 配置路径：重新选择配置和数据库文件
 - 修复：恢复出厂设置（删除所有数据）</translation>
     </message>
-    <message>
-        <source>文本文件(*.txt)</source>
-        <translation>文本文件(*.txt)</translation>
-    </message>
-    <message>
-        <source>m3u(*.m3u)</source>
-        <translation>m3u(*.m3u)</translation>
-    </message>
-    <message>
-        <source>txt(*.txt)</source>
-        <translation>txt(*.txt)</translation>
-    </message>
-    <message>
-        <source>Excel(*.xlsx)</source>
-        <translation>Excel(*.xlsx)</translation>
-    </message>
-    <message>
-        <source>CSV(*.csv)</source>
-        <translation>CSV(*.csv)</translation>
-    </message>
-    <message>
-        <source>软件更新</source>
-        <translation>软件更新</translation>
-    </message>
-    <message>
-        <source>当前版本：%1</source>
-        <translation>当前版本：%1</translation>
-    </message>
-    <message>
-        <source>下载进度：%1%</source>
-        <translation>下载进度：%1%</translation>
-    </message>
-    <message>
-        <source>下载文件：%1</source>
-        <translation>下载文件：%1</translation>
-    </message>
-    <message>
-        <source>下载更新</source>
-        <translation>下载更新</translation>
-    </message>
-    <message>
-        <source>取消</source>
-        <translation>取消</translation>
-    </message>
-    <message>
-        <source>打开下载目录</source>
-        <translation>打开下载目录</translation>
-    </message>
 </context>
 <context>
     <name>BrowseTab</name>
@@ -339,10 +371,6 @@
     <message>
         <source>地址</source>
         <translation>地址</translation>
-    </message>
-    <message>
-        <source>端口</source>
-        <translation>端口</translation>
     </message>
     <message>
         <source>宽</source>
@@ -400,16 +428,8 @@
         <translation>分组</translation>
     </message>
     <message>
-        <source>城市</source>
-        <translation>城市</translation>
-    </message>
-    <message>
         <source>描述</source>
         <translation>描述</translation>
-    </message>
-    <message>
-        <source>备注</source>
-        <translation>备注</translation>
     </message>
     <message>
         <source>LOGO</source>
@@ -575,16 +595,24 @@
         <translation>确认创建</translation>
     </message>
     <message>
-        <source>频道"%1"不存在，是否创建？</source>
-        <translation>频道"%1"不存在，是否创建？</translation>
-    </message>
-    <message>
         <source>频道源已更新</source>
         <translation>频道源已更新</translation>
     </message>
     <message>
         <source>数据已变更</source>
         <translation>数据已变更</translation>
+    </message>
+    <message>
+        <source>频道&quot;%1&quot;不存在，是否创建？</source>
+        <translation>频道&quot;%1&quot;不存在，是否创建？</translation>
+    </message>
+    <message>
+        <source>尚未配置 EPG 地址，建议在编辑频道前到“软件配置 → 服务器配置”中填写，以自动匹配频道 ID。</source>
+        <translation>尚未配置 EPG 地址，建议在编辑频道前到“软件配置 → 服务器配置”中填写，以自动匹配频道 ID。</translation>
+    </message>
+    <message>
+        <source>代理转换</source>
+        <translation>代理转换</translation>
     </message>
 </context>
 <context>
@@ -644,10 +672,6 @@
     <message>
         <source>单播服务地址</source>
         <translation>单播服务地址</translation>
-    </message>
-    <message>
-        <source>协议</source>
-        <translation>协议</translation>
     </message>
     <message>
         <source>Logo服务地址</source>
@@ -789,17 +813,13 @@
         <source>查看更新</source>
         <translation>查看更新</translation>
     </message>
+    <message>
+        <source>导入成功，共导入 %1 条记录。是否开始检查导入频道？</source>
+        <translation>导入成功，共导入 %1 条记录。是否开始检查导入频道？</translation>
+    </message>
 </context>
 <context>
     <name>ScanTab</name>
-    <message>
-        <source>检测到组播地址，当前线程数不为1，可能导致扫描不全。建议将线程数设为1。是否继续扫描？</source>
-        <translation>检测到组播地址，当前线程数不为1，可能导致扫描不全。建议将线程数设为1。是否继续扫描？</translation>
-    </message>
-    <message>
-        <source>    组播扫描建议线程数设为1；普通扫描失败不重试，精细扫描对暂时性失败最多重试2次。</source>
-        <translation>    组播扫描建议线程数设为1；普通扫描失败不重试，精细扫描对暂时性失败最多重试2次。</translation>
-    </message>
     <message>
         <source>扫描地址</source>
         <translation>扫描地址</translation>
@@ -835,10 +855,6 @@
     <message>
         <source>自动跳过</source>
         <translation>自动跳过</translation>
-    </message>
-    <message>
-        <source>添加TS</source>
-        <translation>添加TS</translation>
     </message>
     <message>
         <source>精细扫描</source>
@@ -901,10 +917,6 @@
         <translation>1.对于局域网使用软路由组播转单播地址</translation>
     </message>
     <message>
-        <source>    a.HTTP组播代理的I/O超时至少为5000ms；打开流和获取视频信息分别限时10秒和20秒，10000仍表示不限时。</source>
-        <translation>    a.HTTP组播代理的I/O超时至少为5000ms；打开流和获取视频信息分别限时10秒和20秒，10000仍表示不限时。</translation>
-    </message>
-    <message>
         <source>    b.并发线程数量应根据udpxy最大连接数和软路由性能设置，线程越多不一定越快；</source>
         <translation>    b.并发线程数量应根据udpxy最大连接数和软路由性能设置，线程越多不一定越快；</translation>
     </message>
@@ -940,6 +952,30 @@
         <source>失败</source>
         <translation>失败</translation>
     </message>
+    <message>
+        <source>检测到HTTP代理地址，当前线程数不为1，可能导致扫描不全。建议将线程数设为1。是否继续扫描？</source>
+        <translation>检测到HTTP代理地址，当前线程数不为1，可能导致扫描不全。建议将线程数设为1。是否继续扫描？</translation>
+    </message>
+    <message>
+        <source>    HTTP代理扫描建议线程数设为1；直接RTP/UDP地址不提示。普通扫描失败不重试，精细扫描对暂时性失败最多重试2次。</source>
+        <translation>    HTTP代理扫描建议线程数设为1；直接RTP/UDP地址不提示。普通扫描失败不重试，精细扫描对暂时性失败最多重试2次。</translation>
+    </message>
+    <message>
+        <source>    a.HTTP代理（rtp/udp/rtsp/http）的I/O超时至少为5000ms；打开流和获取视频信息分别限时10秒和20秒，10000仍表示不限时。</source>
+        <translation>    a.HTTP代理（rtp/udp/rtsp/http）的I/O超时至少为5000ms；打开流和获取视频信息分别限时10秒和20秒，10000仍表示不限时。</translation>
+    </message>
+    <message>
+        <source>保存扫描文件失败</source>
+        <translation>保存扫描文件失败</translation>
+    </message>
+    <message>
+        <source>自动导入</source>
+        <translation>自动导入</translation>
+    </message>
+    <message>
+        <source>扫描文件已保存，是否自动导入频道？</source>
+        <translation>扫描文件已保存，是否自动导入频道？</translation>
+    </message>
 </context>
 <context>
     <name>Iptv::Ui::ScannerBackend</name>
@@ -962,6 +998,14 @@
     <message>
         <source>扫描完成</source>
         <translation>扫描完成</translation>
+    </message>
+    <message>
+        <source>等待数据包</source>
+        <translation>等待数据包</translation>
+    </message>
+    <message>
+        <source>获取媒体信息</source>
+        <translation>获取媒体信息</translation>
     </message>
 </context>
 <context>
@@ -1002,6 +1046,10 @@
         <source>未知的类型</source>
         <translation>未知的类型</translation>
     </message>
+    <message>
+        <source>无法保存代理转换设置。</source>
+        <translation>无法保存代理转换设置。</translation>
+    </message>
 </context>
 <context>
     <name>Iptv::Logic::GuideManager</name>
@@ -1010,16 +1058,16 @@
         <translation>无法启动 EPG 下载。</translation>
     </message>
     <message>
-        <source>无法解压 EPG 文件，请检查文件格式及 gzip 是否可用。</source>
-        <translation>无法解压 EPG 文件，请检查文件格式及 gzip 是否可用。</translation>
-    </message>
-    <message>
         <source>下载的文件不是有效的 XMLTV 节目指南。</source>
         <translation>下载的文件不是有效的 XMLTV 节目指南。</translation>
     </message>
     <message>
         <source>无法写入 EPG 缓存。</source>
         <translation>无法写入 EPG 缓存。</translation>
+    </message>
+    <message>
+        <source>无法解压 EPG 文件，文件可能已损坏或下载不完整。</source>
+        <translation>无法解压 EPG 文件，文件可能已损坏或下载不完整。</translation>
     </message>
 </context>
 <context>
@@ -1127,7 +1175,7 @@
         <translation>IPTV管理 使用说明</translation>
     </message>
     <message>
-        <source>IPTV管理 v2.0 使用说明
+        <source>IPTV管理 v%2 使用说明
 ========================
 
 【频道源浏览】
@@ -1139,7 +1187,7 @@
 
 【频道编辑】
 编辑频道信息，修改即时保存到数据库。
-- 双击单元格可编辑内容（频道ID、名称、分组、城市、描述、备注、LOGO）
+- 双击单元格可编辑内容（频道ID、名称、分组、描述、备注、LOGO）
 - 编辑后按回车或点击其他位置自动保存
 - 支持分页浏览和点击表头排序
 
@@ -1186,7 +1234,7 @@
 - 说明：显示本帮助
 - 配置路径：重新选择配置和数据库文件
 - 修复：恢复出厂设置（删除所有数据）</source>
-        <translation>IPTV管理 v2.0 使用说明
+        <translation>IPTV管理 v%2 使用说明
 ========================
 
 【频道源浏览】
@@ -1198,7 +1246,7 @@
 
 【频道编辑】
 编辑频道信息，修改即时保存到数据库。
-- 双击单元格可编辑内容（频道ID、名称、分组、城市、描述、备注、LOGO）
+- 双击单元格可编辑内容（频道ID、名称、分组、描述、备注、LOGO）
 - 编辑后按回车或点击其他位置自动保存
 - 支持分页浏览和点击表头排序
 
@@ -1275,6 +1323,14 @@
     <message>
         <source>解码失败</source>
         <translation>解码失败</translation>
+    </message>
+    <message>
+        <source>检查已取消</source>
+        <translation>检查已取消</translation>
+    </message>
+    <message>
+        <source>检查超时，请重试</source>
+        <translation>检查超时，请重试</translation>
     </message>
 </context>
 <context>
@@ -1447,6 +1503,29 @@
     <message>
         <source>无法打开下载目录，请根据文件路径手动打开。</source>
         <translation>无法打开下载目录，请根据文件路径手动打开。</translation>
+    </message>
+    <message>
+        <source>更新服务器暂时限制请求（HTTP 429），请在 %1 秒后重试。</source>
+        <translation>更新服务器暂时限制请求（HTTP 429），请在 %1 秒后重试。</translation>
+    </message>
+</context>
+<context>
+    <name>Iptv::Logic::CheckService</name>
+    <message>
+        <source>此源地址无法进行代理转换，仅支持 UDP、RTP、HTTP、RTSP 地址</source>
+        <translation>此源地址无法进行代理转换，仅支持 UDP、RTP、HTTP、RTSP 地址</translation>
+    </message>
+    <message>
+        <source>UDP/RTP 源地址必须包含有效端口</source>
+        <translation>UDP/RTP 源地址必须包含有效端口</translation>
+    </message>
+    <message>
+        <source>请在软件配置中填写有效的单播服务地址（HTTP/HTTPS）</source>
+        <translation>请在软件配置中填写有效的单播服务地址（HTTP/HTTPS）</translation>
+    </message>
+    <message>
+        <source>源地址为空，无法检查</source>
+        <translation>源地址为空，无法检查</translation>
     </message>
 </context>
 </TS>

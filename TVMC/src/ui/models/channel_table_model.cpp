@@ -1,3 +1,4 @@
+#include "database/source_query.h"
 #include <QCoreApplication>
 #include "channel_table_model.h"
 
@@ -20,11 +21,7 @@ void ChannelTableModel::sortById()
 
 void ChannelTableModel::sortByIp()
 {
-    //按IP自然排序（使用json_extract实现四段IP的数值排序）
-    executeQuery("ORDER BY json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[0]'), "
-                 "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[1]'), "
-                 "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[2]'), "
-                 "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[3]')");
+    executeQuery(Database::sourceUrlHostOrder("ASC", "tsi"));
 }
 
 void ChannelTableModel::sortByName()
@@ -55,7 +52,8 @@ void ChannelTableModel::sortByType()
 void ChannelTableModel::executeQuery(const QString &orderBy)
 {
     //构建联表查询SQL
-    QString sql = "SELECT ti.id, ti.name, ti.\"group\", tsi.ip, tsi.port, "
+    QString sql = "SELECT ti.id, ti.name, ti.\"group\", COALESCE(NULLIF(tsi.ip, ''), tsi.source_url) AS ip, "
+        + Database::sourceUrlPortExpression() + " AS port, "
                   "tsi.width, tsi.height, tsi.fps, st.name as type, tsi.notes "
                   "FROM tv_info ti "
                   "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
@@ -65,7 +63,7 @@ void ChannelTableModel::executeQuery(const QString &orderBy)
         sql += orderBy;
     }
     
-    setQuery(sql);
+    setQuery(Database::withSourceEndpoints(sql));
     
     //设置中文列标题
     setHeaderData(0, Qt::Horizontal, "ID");

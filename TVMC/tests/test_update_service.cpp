@@ -49,6 +49,59 @@ private slots:
         QCOMPARE(f.requests.count("/latest"), 1);
         QCOMPARE(f.requests.count("/update.json"), available ? 1 : 0);
     }
+    void rateLimitedChecks_data()
+    {
+        QTest::addColumn<QByteArray>("retryAfter");
+        QTest::addColumn<bool>("manifest");
+        QTest::newRow("default") << QByteArray() << false;
+        QTest::newRow("seconds") << QByteArray("120") << false;
+        QTest::newRow("date") << QDateTime::currentDateTimeUtc().addSecs(300)
+                                    .toString(Qt::RFC2822Date).toLatin1() << false;
+        QTest::newRow("invalid") << QByteArray("invalid") << false;
+        QTest::newRow("manifest") << QByteArray("120") << true;
+    }
+    void rateLimitedChecks()
+    {
+        QFETCH(QByteArray, retryAfter);
+        QFETCH(bool, manifest);
+        UpdateFixture f;
+        QVERIFY(f.server.isListening());
+        auto &response = f.routes[manifest ? "/update.json" : "/latest"];
+        response.status = 429;
+        response.retryAfter = retryAfter;
+        UpdateService service(QUrl("https://updates.test/latest"), "2.3.0", "macos", "arm64", &f.network);
+        QSignalSpy found(&service, &UpdateService::updateFound);
+        service.checkForUpdates();
+        QTRY_VERIFY(!service.busy());
+        QVERIFY(service.statusText().contains("HTTP 429"));
+        QVERIFY(!service.available());
+        QCOMPARE(found.count(), 0);
+        const int requests = f.requests.size();
+        service.checkForUpdates();
+        QVERIFY(!service.busy());
+        QCOMPARE(f.requests.size(), requests);
+        QTest::qWait(30);
+        QCOMPARE(f.requests.size(), requests);
+    }
+    void rateLimitExpires()
+    {
+        UpdateFixture f;
+        QVERIFY(f.server.isListening());
+        f.routes["/latest"].status = 429;
+        f.routes["/latest"].retryAfter = "1";
+        UpdateService service(QUrl("https://updates.test/latest"), "2.3.0", "macos", "arm64", &f.network);
+        service.checkForUpdates();
+        QTRY_VERIFY(!service.busy());
+        QVERIFY(service.statusText().contains("HTTP 429"));
+        f.routes["/latest"].status = 200;
+        service.checkForUpdates();
+        QCOMPARE(f.requests.count("/latest"), 1);
+        QTest::qWait(1050);
+        service.checkForUpdates();
+        QTRY_VERIFY(service.available());
+        QCOMPARE(f.requests.count("/latest"), 2);
+    }
+
     void platformDownload_data()
     {
         QTest::addColumn<QString>("platform"); QTest::addColumn<QString>("arch");

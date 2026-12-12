@@ -14,8 +14,63 @@
 #include <QRegularExpression>
 #include <QRegularExpressionMatch>
 #include <QStringList>
+#include <QUrl>
 
 namespace Iptv::Logic {
+
+namespace {
+struct NormalizedSourceAddress {
+    QString url;
+    bool converted = false;
+};
+
+bool normalizeSourceAddress(const QString &rawAddress,
+                            NormalizedSourceAddress *normalized)
+{
+    if (!normalized)
+        return false;
+
+    const QString address = rawAddress.trimmed();
+    const QUrl parsed(address, QUrl::StrictMode);
+    if (address.isEmpty() || !parsed.isValid() || parsed.scheme().isEmpty()
+        || parsed.host().isEmpty()) {
+        return false;
+    }
+
+    const QString outerScheme = parsed.scheme().toLower();
+    if (outerScheme == QLatin1String("http") || outerScheme == QLatin1String("https")) {
+        static const QRegularExpression proxyPath(
+            R"(^/(udp|rtp|http|rtsp)/(.+)$)", QRegularExpression::CaseInsensitiveOption);
+        const QString encodedPath = parsed.path(QUrl::FullyEncoded);
+        const auto match = proxyPath.match(encodedPath);
+        if (match.hasMatch()) {
+            const QString innerScheme = match.captured(1).toLower();
+            const QString innerAddress = match.captured(2);
+            const QString convertedUrl = innerScheme + QStringLiteral("://") + innerAddress;
+            const QUrl converted(convertedUrl, QUrl::StrictMode);
+            if (!converted.isValid() || converted.host().isEmpty())
+                return false;
+            if ((innerScheme == QLatin1String("udp") || innerScheme == QLatin1String("rtp"))
+                && converted.port(-1) <= 0) {
+                return false;
+            }
+            normalized->url = convertedUrl;
+            normalized->converted = true;
+            return true;
+        }
+    }
+
+    if ((outerScheme == QLatin1String("udp") || outerScheme == QLatin1String("rtp"))
+        && parsed.port(-1) <= 0) {
+        return false;
+    }
+
+    // Keep ordinary URLs byte-for-byte, including query parameters and commas.
+    normalized->url = address;
+    normalized->converted = false;
+    return true;
+}
+} // namespace
 
 //清理频道名称，移除分辨率/质量后缀
 static QString cleanChannelName(const QString &name)
@@ -44,7 +99,7 @@ ChannelService::ChannelService(Database::ChannelRepository *channelRepo,
 
 int ChannelService::addChannel(const QString &name)
 {
-    m_channelRepo->insertChannel(name);
+    m_channelRepo->insertChannel(name, QStringLiteral("临时"));
     return m_channelRepo->findIdByName(name);
 }
 
@@ -52,7 +107,8 @@ int ChannelService::getOrCreateChannel(const QString &name, const QString &group
 {
     int id = m_channelRepo->findIdByName(name);
     if (id < 0) {
-        id = addChannel(name);
+        id = m_channelRepo->insertChannel(
+            name, group.isEmpty() ? QStringLiteral("临时") : group);
         //从指南数据中查找并更新频道ID
         if (id >= 0 && m_guideManager && m_guideManager->isLoaded()) {
             int guideId = m_guideManager->findChannelId(name);
@@ -64,14 +120,22 @@ int ChannelService::getOrCreateChannel(const QString &name, const QString &group
             }
         }
     }
-    if (id >= 0 && !group.isEmpty()) {
-        const Database::TvChannel channel = m_channelRepo->findById(id);
-        if (channel.group.isEmpty()
-            && !m_channelRepo->updateField(id, "group", group)) {
-            return -1;
-        }
-    }
     return id;
+}
+
+bool ChannelService::importSource(const QString &name, const QString &group,
+                                  Database::TvSource source)
+{
+    //先按源地址去重，避免重新关联已整理的频道或创建旧名称的空频道。
+    if (m_sourceRepo->existsSource(source))
+        return true;
+
+    source.tvId = getOrCreateChannel(name, group);
+    if (source.tvId < 0) {
+        qWarning() << "Failed to create channel:" << name;
+        return false;
+    }
+    return m_sourceRepo->insertSource(source);
 }
 
 bool ChannelService::addSource(int tvId, const Database::TvSource &source)
@@ -84,6 +148,11 @@ bool ChannelService::addSource(int tvId, const Database::TvSource &source)
 bool ChannelService::removeSource(const QString &ip)
 {
     return m_sourceRepo->deleteByIp(ip);
+}
+
+bool ChannelService::removeSourceById(int id)
+{
+    return m_sourceRepo->deleteById(id);
 }
 
 bool ChannelService::removeAllSources()
@@ -143,41 +212,18 @@ int ChannelService::importFromMc(const QString &filePath)
             continue;
         
         //解析行格式："频道名 类型 分辨率(帧率),URL"
-        QStringList parts = line.split(",");
-        if (parts.length() != 2) {
+        const int separator = line.indexOf(',');
+        const QString namePart = line.left(separator).trimmed();
+        const QString originalUrl = line.mid(separator + 1).trimmed();
+        NormalizedSourceAddress normalized;
+        if (!normalizeSourceAddress(originalUrl, &normalized)) {
             errCount++;
             continue;
         }
-        
-        QString namePart = parts.at(0).trimmed();
-        QString url = parts.at(1).trimmed();
-        
-        //忽略URL中?以后的数据
-        int questionMark = url.indexOf("?");
-        if (questionMark >= 0) {
-            url = url.left(questionMark);
-        }
-        
-        //从URL中提取IP和端口
-        int i = url.indexOf("/udp/");
-        int j = url.indexOf("/rtp/");
-        if (i < 0 && j < 0) {
-            errCount++;
-            continue;
-        }
-        
-        int start = (i >= 0 ? i : j) + 5;
-        int end = url.indexOf(":", start);
-        if (end < 0) {
-            errCount++;
-            continue;
-        }
-        QString ip = url.mid(start, end - start);
-        int port = url.mid(end + 1).toInt();
-        
+
         //兼容带名称的MC记录和扫描器默认输出的“分辨率(帧率),URL”。
         static const QRegularExpression recordPattern(
-            R"(^(?:(.+)\s+(TS|SD|HD|4K|8K)\s+)?(\d+)x(\d+)\((\d+)\)$)",
+            R"(^(?:(.+)\s+(TS|SD|HD|4K|8K)\s+)?([0-9]+)x([0-9]+)\(([0-9]+)\)$)",
             QRegularExpression::CaseInsensitiveOption);
         const auto match = recordPattern.match(namePart);
         if (!match.hasMatch()) {
@@ -196,24 +242,16 @@ int ChannelService::importFromMc(const QString &filePath)
 
         //获取或创建频道（清理名称中的分辨率后缀）
         QString channelName = cleanChannelName(name);
-        int channelId = getOrCreateChannel(channelName);
-        if (channelId < 0) {
-            qWarning() << "Failed to create channel:" << channelName;
-            errCount++;
-            continue;
-        }
-        
         //创建信号源
         Database::TvSource source;
-        source.tvId = channelId;
-        source.ip = ip;
-        source.port = port;
+        source.sourceUrl = normalized.url;
+        source.sourceUrlConverted = normalized.converted;
         source.width = width;
         source.height = height;
         source.fps = fps;
         source.type = type;
         
-        if (addSource(channelId, source)) {
+        if (importSource(channelName, {}, source)) {
             count++;
         } else {
             errCount++;
@@ -275,52 +313,25 @@ int ChannelService::importFromM3u(const QString &filePath)
         if (line.startsWith("#"))
             continue;
         
-        //当前行是URL
-        QString url = line;
-        
-        //忽略URL中?以后的数据
-        int questionMark = url.indexOf("?");
-        if (questionMark >= 0) {
-            url = url.left(questionMark);
-        }
-        
-        //从URL中提取IP和端口
-        int i = url.indexOf("/udp/");
-        int j = url.indexOf("/rtp/");
-        if (i < 0 && j < 0) {
+        //当前行是URL，统一规范化后直接保存完整地址。
+        NormalizedSourceAddress normalized;
+        if (!normalizeSourceAddress(line, &normalized)) {
             errCount++;
             continue;
         }
-        
-        int start = (i >= 0 ? i : j) + 5;
-        int end = url.indexOf(":", start);
-        if (end < 0) {
-            errCount++;
-            continue;
-        }
-        QString ip = url.mid(start, end - start);
-        int port = url.mid(end + 1).toInt();
-        
+
         if (currentName.isEmpty()) {
-            currentName = ip;
+            currentName = normalized.url;
         }
         
         //获取或创建频道（清理名称中的分辨率后缀）
         QString channelName = cleanChannelName(currentName);
-        int channelId = getOrCreateChannel(channelName, currentGroup);
-        if (channelId < 0) {
-            qWarning() << "Failed to create channel:" << channelName;
-            errCount++;
-            continue;
-        }
-        
         //创建信号源
         Database::TvSource source;
-        source.tvId = channelId;
-        source.ip = ip;
-        source.port = port;
+        source.sourceUrl = normalized.url;
+        source.sourceUrlConverted = normalized.converted;
         
-        if (addSource(channelId, source)) {
+        if (importSource(channelName, currentGroup, source)) {
             count++;
         } else {
             errCount++;
@@ -363,14 +374,14 @@ int ChannelService::importFromTxt(const QString &filePath)
         if (!line.contains(","))
             continue;
         
-        QStringList parts = line.split(",");
-        if (parts.length() != 2) {
+        const int separator = line.indexOf(',');
+        if (separator < 0) {
             errCount++;
             continue;
         }
-        
-        QString namePart = parts.at(0).trimmed();
-        QString url = parts.at(1).trimmed();
+
+        QString namePart = line.left(separator).trimmed();
+        QString url = line.mid(separator + 1).trimmed();
         
         //分组标题行：GroupName,#genre#
         if (url == "#genre#") {
@@ -378,45 +389,20 @@ int ChannelService::importFromTxt(const QString &filePath)
             continue;
         }
         
-        //忽略URL中?以后的数据
-        int questionMark = url.indexOf("?");
-        if (questionMark >= 0) {
-            url = url.left(questionMark);
-        }
-        
-        //从URL中提取IP和端口
-        int i = url.indexOf("/udp/");
-        int j = url.indexOf("/rtp/");
-        if (i < 0 && j < 0) {
+        NormalizedSourceAddress normalized;
+        if (!normalizeSourceAddress(url, &normalized)) {
             errCount++;
             continue;
         }
-        
-        int start = (i >= 0 ? i : j) + 5;
-        int end = url.indexOf(":", start);
-        if (end < 0) {
-            errCount++;
-            continue;
-        }
-        QString ip = url.mid(start, end - start);
-        int port = url.mid(end + 1).toInt();
-        
+
         //获取或创建频道（清理名称中的分辨率后缀）
         QString channelName = cleanChannelName(namePart);
-        int channelId = getOrCreateChannel(channelName, currentGroup);
-        if (channelId < 0) {
-            qWarning() << "Failed to create channel:" << channelName;
-            errCount++;
-            continue;
-        }
-        
         //创建信号源
         Database::TvSource source;
-        source.tvId = channelId;
-        source.ip = ip;
-        source.port = port;
+        source.sourceUrl = normalized.url;
+        source.sourceUrlConverted = normalized.converted;
         
-        if (addSource(channelId, source)) {
+        if (importSource(channelName, currentGroup, source)) {
             count++;
         } else {
             errCount++;

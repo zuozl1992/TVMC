@@ -4,16 +4,15 @@
 #include <QDate>
 #include <QDebug>
 #include <QDir>
-#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QNetworkReply>
-#include <QProcess>
+#include <QtNetwork/private/qdecompresshelper_p.h>
 #include <QSaveFile>
 #include <QStringDecoder>
-#include <QTemporaryFile>
 #include <QTimer>
 #include <QXmlStreamReader>
+#include <array>
 #include <optional>
 
 namespace Iptv::Logic {
@@ -55,22 +54,24 @@ std::optional<QHash<QString, int>> readGuide(const QByteArray &data)
 
 QByteArray decompressGuide(const QByteArray &data)
 {
-    QTemporaryFile compressed;
-    if (!compressed.open() || compressed.write(data) != data.size() || !compressed.flush())
+    // Use the decoder shipped with Qt, including on Windows without gzip.exe.
+    QDecompressHelper decoder;
+    if (!decoder.setEncoding("gzip"))
         return {};
-    const QString compressedPath = compressed.fileName();
-    compressed.close();
-
-    QProcess gzip;
-    gzip.setStandardInputFile(compressedPath);
-    gzip.start(QStringLiteral("gzip"), {QStringLiteral("-dc")});
-    if (!gzip.waitForFinished(10000)) {
-        gzip.kill();
-        return {};
+    // XMLTV can legitimately exceed the HTTP decoder's default compression ratio.
+    decoder.setDecompressedSafetyCheckThreshold(-1);
+    decoder.feed(data);
+    QByteArray result;
+    std::array<char, 64 * 1024> buffer;
+    while (decoder.hasData()) {
+        const qsizetype count = decoder.read(buffer.data(), buffer.size());
+        if (count < 0)
+            return {};
+        if (count == 0)
+            break;
+        result.append(buffer.data(), count);
     }
-    if (gzip.exitStatus() != QProcess::NormalExit || gzip.exitCode() != 0)
-        return {};
-    return gzip.readAllStandardOutput();
+    return result;
 }
 
 } // namespace
@@ -90,28 +91,13 @@ void GuideManager::init(const QString &configDir, const QString &url)
     if (!isDownloadUrl(guideUrl))
         return;
 
-    const QFileInfo cache(cachePath());
-    if (cache.lastModified().date() == QDate::currentDate() && loadCache())
+    // Make even an older valid cache available immediately while refreshing it.
+    const bool cached = loadCache();
+    if (cached && QFileInfo(cachePath()).lastModified().date() == QDate::currentDate())
         return;
 
-    // 初始化完成前加载节目指南，供频道导入时查找频道ID。
-    QEventLoop loop;
-    QString error;
-    bool finished = false;
-    const auto completion = connect(this, &GuideManager::downloadFinished, &loop,
-                                    [&](const QString &downloadError) {
-        error = downloadError;
-        finished = true;
-        loop.quit();
-    });
-    downloadGuide(guideUrl);
-    if (!finished)
-        loop.exec(QEventLoop::ExcludeUserInputEvents);
-    disconnect(completion);
-
-    if (!error.isEmpty())
-        qWarning() << "EPG download failed:" << error;
-    loadCache();
+    // Startup must not wait for a network response. Load the result when ready.
+    startDownload(guideUrl, true);
 }
 
 bool GuideManager::isDownloadUrl(const QUrl &url)
@@ -128,6 +114,11 @@ int GuideManager::findChannelId(const QString &name) const
 bool GuideManager::isLoaded() const
 {
     return m_loaded;
+}
+
+bool GuideManager::isDownloading() const
+{
+    return m_downloading;
 }
 
 QString GuideManager::cachePath() const
@@ -148,19 +139,36 @@ bool GuideManager::clearCache() const
 
 void GuideManager::downloadGuide(const QUrl &url)
 {
+    startDownload(url, false);
+}
+
+void GuideManager::startDownload(const QUrl &url, bool loadWhenFinished)
+{
+    if (m_downloading)
+        return;
     if (!m_httpClient || !isDownloadUrl(url)) {
         emit downloadFinished(tr("无法启动 EPG 下载。"));
         return;
     }
 
+    m_downloading = true;
+    emit downloadingChanged();
     QNetworkReply *reply = m_httpClient->get(url);
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, loadWhenFinished] {
         const QString error = reply->error() == QNetworkReply::NoError
             ? saveDownload(reply->readAll()) : reply->errorString();
+        if (loadWhenFinished) {
+            if (error.isEmpty())
+                loadCache();
+            else
+                qWarning() << "EPG download failed:" << error;
+        }
         reply->deleteLater();
+        m_downloading = false;
+        emit downloadingChanged();
         emit downloadFinished(error);
     });
-    QTimer::singleShot(15000, reply, [reply] {
+    QTimer::singleShot(30000, reply, [reply] {
         if (!reply->isFinished())
             reply->abort();
     });
@@ -171,7 +179,7 @@ QString GuideManager::saveDownload(QByteArray data) const
     if (data.startsWith("\x1f\x8b")) {
         data = decompressGuide(data);
         if (data.isEmpty())
-            return tr("无法解压 EPG 文件，请检查文件格式及 gzip 是否可用。");
+            return tr("无法解压 EPG 文件，文件可能已损坏或下载不完整。");
     }
     if (!readGuide(data))
         return tr("下载的文件不是有效的 XMLTV 节目指南。");

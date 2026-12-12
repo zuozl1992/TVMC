@@ -7,6 +7,24 @@ import "../IptvComponents"
 Item {
     id: checkTab
 
+    function startTestCheck() {
+        rbTest.checked = true
+        btnStartCheck.clicked()
+    }
+
+    ToolTip {
+        id: epgReminder
+        parent: checkTab
+        x: (parent.width - width) / 2
+        y: parent.height - height - 12
+        width: Math.min(parent.width - 24, 520)
+        modal: false
+        focus: false
+        timeout: 8000
+        font.pixelSize: 12
+        text: qsTr("尚未配置 EPG 地址，建议在编辑频道前到“软件配置 → 服务器配置”中填写，以自动匹配频道 ID。")
+    }
+
     //警告对话框
     Dialog {
         id: warningDialog
@@ -43,9 +61,14 @@ Item {
             spacing: 8
 
             IptvSmallButton {
+                id: btnStartCheck
                 text: qsTr("启动检查")
                 enabled: !backend.checking
                 onClicked: {
+                    if (backend.epgUrl.trim().length === 0)
+                        epgReminder.open()
+                    else
+                        epgReminder.close()
                     backend.startCheck(rbNormal.checked, rbOrderByIP.checked)
                 }
             }
@@ -59,6 +82,7 @@ Item {
                 model: backend.checkListModel
                 textRole: "fullText"
                 currentIndex: backend.checkIndex
+                enabled: !backend.checking
 
                 onActivated: function(index) {
                     //更新后端索引后重新检测
@@ -226,7 +250,52 @@ Item {
                         }
                     }
 
-                    Label { text: qsTr("检测地址:"); font.pixelSize: 11 }
+                    RowLayout {
+                        width: parent.width
+                        spacing: 0
+                        Label { text: qsTr("检测地址:"); font.pixelSize: 11 }
+                        Item { Layout.fillWidth: true }
+                        Switch {
+                            id: swCheckConverted
+                            objectName: "checkConvertedSwitch"
+                            text: qsTr("代理转换")
+                            font.pixelSize: 11
+                            implicitHeight: 16
+                            leftPadding: 0
+                            rightPadding: 0
+                            spacing: 2
+                            indicator: Item {
+                                implicitWidth: 18
+                                implicitHeight: 10
+                                x: swCheckConverted.leftPadding
+                                y: (swCheckConverted.height - height) / 2
+
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: 18
+                                    height: 7
+                                    radius: height / 2
+                                    color: swCheckConverted.checked ? "#7986CB" : "#BDBDBD"
+                                }
+
+                                Rectangle {
+                                    width: 10
+                                    height: 10
+                                    radius: width / 2
+                                    y: (parent.height - height) / 2
+                                    x: swCheckConverted.checked ? parent.width - width : 0
+                                    color: swCheckConverted.checked ? "#3F51B5" : "#F5F5F5"
+                                    border.color: swCheckConverted.checked ? "#3F51B5" : "#9E9E9E"
+                                    border.width: 1
+                                }
+                            }
+                            enabled: backend.checkTotal > 0 && !backend.checking
+                            checked: backend.checkSourceUrlConverted
+                            Material.foreground: backend.checkSourceUrlConverted !== backend.dbSourceUrlConverted
+                                                 ? "#D32F2F" : Material.primaryTextColor
+                            onToggled: backend.checkSourceUrlConverted = checked
+                        }
+                    }
                     Rectangle {
                         width: parent.width
                         height: Math.max(28, lbCheckAddress.contentHeight + 4)
@@ -481,8 +550,12 @@ Item {
         }
 
         onAccepted: {
-            doSubmit()
-            backend.nextCheck()
+            if (backend.submitCheck()) {
+                backend.nextCheck()
+            } else {
+                warningDialog.text = qsTr("更新失败")
+                warningDialog.open()
+            }
         }
 
         onRejected: {

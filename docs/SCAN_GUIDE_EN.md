@@ -21,10 +21,9 @@ Channel Scan is used for batch detection of IPTV streaming address availability.
 
 | Parameter | Description | Recommended |
 |-----------|-------------|-------------|
-| **Threads** | Global concurrency limit, including channels on the same HTTP multicast proxy | 1 for multicast; 8-16 otherwise |
-| **Timeout(ms)** | Per-I/O timeout; at least 5000ms for HTTP multicast proxies; 10000 means unlimited | 500-10000 |
+| **Threads** | Global concurrency limit, including channels on the same HTTP proxy | 1 for HTTP proxies; 8-16 otherwise |
+| **Timeout(ms)** | Per-I/O timeout; at least 5000ms for HTTP stream proxies; 10000 means unlimited | 500-10000 |
 | **Auto Skip** | Skip subsequent IPs with existing success | Enabled |
-| **Add TS** | Add "待整理 TS" prefix to results | Disabled |
 | **Fine Scan** | Disabled: no retries; enabled: up to two transient failure retries | Disabled |
 
 ### Button Area
@@ -166,7 +165,7 @@ http://192.168.1.1:12345/udp/239.49.2.{[1-100]}:6000
 
 | Scenario | Recommended | Description |
 |----------|-------------|-------------|
-| Multicast / HTTP multicast proxy | 1 | Recommended for complete results |
+| HTTP proxy URLs with a root rtp/udp/http/rtsp path | 1 | Recommended for complete results |
 | LAN + High-performance server | 16-32 | Server can handle high concurrency |
 | LAN + Normal server | 8-16 | Balance speed and stability |
 | WAN + udpxy | 4-8 | udpxy has limited connections |
@@ -206,9 +205,11 @@ and incomplete video parameters. Retries wait 500ms and
 Permanent errors such as HTTP 404 or failed authentication are not retried.
 Cancellation interrupts both probing and retry waits.
 
-All addresses, including channels on the same HTTP multicast proxy, share the configured
-global thread limit. When starting a scan, templates or files containing HTTP multicast
-proxy URLs or direct UDP/RTP multicast trigger a warning if the thread count is not 1.
+All addresses, including channels on the same HTTP proxy, share the configured
+global thread limit. Templates or files containing URLs shaped as
+`http://host/(rtp|udp|http|rtsp)/...` trigger a warning if the thread count is not 1.
+Direct `rtp://`, `udp://`, `https://` and `rtsp://` URLs do not trigger this warning.
+RTSP and HTTP proxy sources retain their full URLs instead of being stored as multicast IPs.
 Confirming keeps the selected thread count; canceling preserves previous results.
 Probe logs include the stage, error code and elapsed time per stage.
 
@@ -221,7 +222,7 @@ Successfully scanned addresses are displayed in the following format:
 ```
 
 Format explanation:
-- `待整理 TS`: Source type (controlled by "Add TS" option)
+- `待整理 TS`: Source type prefix, always included in scan results
 - `720x576`: Video resolution
 - `(25)`: Frame rate
 - `http://...`: Full address

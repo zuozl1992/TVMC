@@ -37,6 +37,11 @@ public:
      *  @return 检测项JSON数组 */
     QJsonArray loadCheckList(bool normalType, int order);
 
+    /** 构建检查地址。直连时保留原地址；代理转换仅支持 UDP/RTP/HTTP/RTSP。 */
+    static QString buildUrl(const QString &sourceUrl, bool converted,
+                            const QString &proxyUrl, bool fccEnabled,
+                            const QString &fccUrl, QString *error = nullptr);
+
     /** @brief 开始检测指定信号源
      *  @param source 信号源信息JSON对象
      *  @param url    完整的流媒体URL */

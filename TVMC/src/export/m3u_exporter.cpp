@@ -28,8 +28,6 @@ bool M3uExporter::exportToFile(const QString &path, const QJsonArray &channelLis
         QJsonObject ch = val.toObject();
         
         QString name = ch.value("name").toString();
-        QString ip = ch.value("ip").toString();
-        int port = ch.value("port").toInt();
         int channelId = ch.value("channel_id").toInt();
         QString group = ch.value("group").toString();
         QString logoName = ch.value("logo_name").toString();
@@ -61,13 +59,7 @@ bool M3uExporter::exportToFile(const QString &path, const QJsonArray &channelLis
         }
         
         //构建流媒体URL
-        QString url = QString("%1/%2/%3:%4")
-            .arg(opts.urlPrefix, opts.urlType, ip)
-            .arg(port);
-        
-        if (opts.fccEnabled && !opts.fccUrl.isEmpty()) {
-            url += "?fcc=" + opts.fccUrl;
-        }
+        const QString url = playlistSourceUrl(ch, opts);
         
         //写入EXTINF标签
         stream << "#EXTINF:-1 tvg-id=\"" << channelId << "\" tvg-name=\"" << name << "\"";
@@ -138,18 +130,10 @@ bool M3uExporter::exportToDirectory(const QString &dirPath, const QJsonArray &ch
         for (const QJsonValue &val : channels) {
             QJsonObject ch = val.toObject();
             QString chName = ch.value("name").toString();
-            QString ip = ch.value("ip").toString();
-            int port = ch.value("port").toInt();
             int chId = ch.value("channel_id").toInt();
             QString logoName = ch.value("logo_name").toString();
             
-            QString url = QString("%1/%2/%3:%4")
-                .arg(opts.urlPrefix, opts.urlType, ip)
-                .arg(port);
-            
-            if (opts.fccEnabled && !opts.fccUrl.isEmpty()) {
-                url += "?fcc=" + opts.fccUrl;
-            }
+            const QString url = playlistSourceUrl(ch, opts);
             
             stream << "#EXTINF:-1 tvg-id=\"" << chId << "\" tvg-name=\"" << chName << "\"";
             

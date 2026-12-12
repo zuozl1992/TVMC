@@ -34,8 +34,6 @@ bool TxtExporter::exportToFile(const QString &path,
         for (const QJsonValue &val : channels) {
             QJsonObject ch = val.toObject();
             QString name = ch.value("name").toString();
-            QString ip = ch.value("ip").toString();
-            int port = ch.value("port").toInt();
             
             //合并模式下跳过重复频道
             if (opts.mergeChannels) {
@@ -46,13 +44,7 @@ bool TxtExporter::exportToFile(const QString &path,
             }
             
             //构建流媒体URL
-            QString url = QString("%1/%2/%3:%4")
-                .arg(opts.urlPrefix, opts.urlType, ip)
-                .arg(port);
-            
-            if (opts.fccEnabled && !opts.fccUrl.isEmpty()) {
-                url += "?fcc=" + opts.fccUrl;
-            }
+            const QString url = playlistSourceUrl(ch, opts);
             
             stream << name << "," << url << "\n";
         }
@@ -93,8 +85,6 @@ bool TxtExporter::exportToFile(const QString &path,
         for (const QJsonValue &val : channels) {
             QJsonObject ch = val.toObject();
             QString name = ch.value("name").toString();
-            QString ip = ch.value("ip").toString();
-            int port = ch.value("port").toInt();
             
             //合并模式下跳过重复频道
             if (opts.mergeChannels) {
@@ -105,13 +95,7 @@ bool TxtExporter::exportToFile(const QString &path,
             }
             
             //构建流媒体URL
-            QString url = QString("%1/%2/%3:%4")
-                .arg(opts.urlPrefix, opts.urlType, ip)
-                .arg(port);
-            
-            if (opts.fccEnabled && !opts.fccUrl.isEmpty()) {
-                url += "?fcc=" + opts.fccUrl;
-            }
+            const QString url = playlistSourceUrl(ch, opts);
             
             stream << name << "," << url << "\n";
         }

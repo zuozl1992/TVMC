@@ -1,11 +1,24 @@
 #include <QCoreApplication>
 #include "source_repository.h"
+#include "source_query.h"
 #include <QSqlQuery>
 #include <QSqlError>
 #include <QDateTime>
 #include <QDebug>
+#include <QVariant>
 
 namespace Iptv::Database {
+
+namespace {
+QString persistedUrl(const TvSource &source)
+{
+    if (!source.sourceUrl.isEmpty())
+        return source.sourceUrl;
+    if (!source.ip.isEmpty() && source.port > 0)
+        return QStringLiteral("udp://%1:%2").arg(source.ip).arg(source.port);
+    return {};
+}
+}
 
 SourceRepository::SourceRepository(QSqlDatabase *db)
     : m_db(db)
@@ -14,14 +27,14 @@ SourceRepository::SourceRepository(QSqlDatabase *db)
 
 bool SourceRepository::insertSource(const TvSource &source)
 {
+    const QString url = persistedUrl(source);
+    if (url.isEmpty()) return false;
     QSqlQuery query(*m_db);
     //自动生成ID并插入信号源记录
     query.prepare(
-        "INSERT INTO tv_source_info (id, tv_id, ip, port, width, height, fps, last_check_date, type, notes, hlg) "
-        "VALUES (COALESCE((SELECT MAX(id)+1 FROM tv_source_info), 0), :tv_id, :ip, :port, :width, :height, :fps, :last_check_date, :type, :notes, :hlg)");
+        "INSERT INTO tv_source_info (id, tv_id, width, height, fps, last_check_date, type, notes, hlg, source_url, source_url_converted) "
+        "VALUES (COALESCE((SELECT MAX(id)+1 FROM tv_source_info), 0), :tv_id, :width, :height, :fps, :last_check_date, :type, :notes, :hlg, :source_url, :converted)");
     query.bindValue(":tv_id", source.tvId);
-    query.bindValue(":ip", source.ip);
-    query.bindValue(":port", source.port);
     query.bindValue(":width", source.width);
     query.bindValue(":height", source.height);
     query.bindValue(":fps", source.fps);
@@ -29,6 +42,8 @@ bool SourceRepository::insertSource(const TvSource &source)
     query.bindValue(":type", source.type);
     query.bindValue(":notes", source.notes);
     query.bindValue(":hlg", source.hlg);
+    query.bindValue(":source_url", url);
+    query.bindValue(":converted", source.sourceUrlConverted || source.sourceUrl.isEmpty());
     
     if (!query.exec()) {
         qWarning() << "Failed to insert source:" << query.lastError().text();
@@ -40,14 +55,14 @@ bool SourceRepository::insertSource(const TvSource &source)
 
 bool SourceRepository::updateSource(const TvSource &source)
 {
+    const QString url = persistedUrl(source);
+    if (url.isEmpty()) return false;
     QSqlQuery query(*m_db);
-    query.prepare(
-        "UPDATE tv_source_info SET tv_id = :tv_id, port = :port, width = :width, "
-        "height = :height, fps = :fps, last_check_date = :last_check_date, "
-        "type = :type, notes = :notes, "
-        "hlg = CASE WHEN :hlg_provided THEN :hlg ELSE hlg END WHERE ip = :ip");
+    query.prepare("UPDATE tv_source_info SET tv_id = :tv_id, width = :width, height = :height, "
+                  "fps = :fps, last_check_date = :last_check_date, type = :type, notes = :notes, "
+                  "source_url_converted = :converted, "
+                  "hlg = CASE WHEN :hlg_provided THEN :hlg ELSE hlg END WHERE source_url = :source_url");
     query.bindValue(":tv_id", source.tvId);
-    query.bindValue(":port", source.port);
     query.bindValue(":width", source.width);
     query.bindValue(":height", source.height);
     query.bindValue(":fps", source.fps);
@@ -56,7 +71,8 @@ bool SourceRepository::updateSource(const TvSource &source)
     query.bindValue(":notes", source.notes);
     query.bindValue(":hlg", source.hlg);
     query.bindValue(":hlg_provided", source.hlgStatusProvided);
-    query.bindValue(":ip", source.ip);
+    query.bindValue(":source_url", url);
+    query.bindValue(":converted", source.sourceUrlConverted || source.sourceUrl.isEmpty());
     
     if (!query.exec()) {
         qWarning() << "Failed to update source:" << query.lastError().text();
@@ -66,20 +82,49 @@ bool SourceRepository::updateSource(const TvSource &source)
     return true;
 }
 
+bool SourceRepository::setSourceUrlConverted(const QString &sourceUrl, bool converted)
+{
+    if (sourceUrl.isEmpty()) return false;
+    QSqlQuery query(*m_db);
+    query.prepare("UPDATE tv_source_info SET source_url_converted = :converted "
+                  "WHERE source_url = :source_url");
+    query.bindValue(":converted", converted);
+    query.bindValue(":source_url", sourceUrl);
+    if (!query.exec()) {
+        qWarning() << "Failed to update source conversion marker:" << query.lastError().text();
+        return false;
+    }
+    return query.numRowsAffected() == 1;
+}
+
 bool SourceRepository::upsertSource(const TvSource &source)
 {
-    //按IP判断插入或更新
-    if (existsByIp(source.ip)) {
-        return updateSource(source);
-    } else {
-        return insertSource(source);
+    const QString url = persistedUrl(source);
+    if (url.isEmpty()) return false;
+    return existsBySourceUrl(url) ? updateSource(source) : insertSource(source);
+}
+
+bool SourceRepository::deleteById(int id)
+{
+    if (id < 0)
+        return false;
+    QSqlQuery query(*m_db);
+    query.prepare("DELETE FROM tv_source_info WHERE id = :id");
+    query.bindValue(":id", id);
+    if (!query.exec()) {
+        qWarning() << "Failed to delete source:" << query.lastError().text();
+        return false;
     }
+    return query.numRowsAffected() > 0;
 }
 
 bool SourceRepository::deleteByIp(const QString &ip)
 {
+    if (ip.isEmpty())
+        return false;
     QSqlQuery query(*m_db);
-    query.prepare("DELETE FROM tv_source_info WHERE ip = :ip");
+    query.prepare(withSourceEndpoints("DELETE FROM tv_source_info WHERE id IN "
+                                     "(SELECT tsi.id FROM tv_source_info tsi WHERE tsi.ip = :ip)"));
     query.bindValue(":ip", ip);
     
     if (!query.exec()) {
@@ -104,16 +149,30 @@ bool SourceRepository::deleteAll()
 bool SourceRepository::existsByIp(const QString &ip)
 {
     QSqlQuery query(*m_db);
-    query.prepare("SELECT 1 FROM tv_source_info WHERE ip = :ip");
+    query.prepare(withSourceEndpoints("SELECT 1 FROM tv_source_info tsi WHERE tsi.ip = :ip"));
     query.bindValue(":ip", ip);
     
     return query.exec() && query.next();
 }
 
+bool SourceRepository::existsBySourceUrl(const QString &url)
+{
+    QSqlQuery query(*m_db);
+    query.prepare("SELECT 1 FROM tv_source_info WHERE source_url = :source_url");
+    query.bindValue(":source_url", url);
+    return query.exec() && query.next();
+}
+
+bool SourceRepository::existsSource(const TvSource &source)
+{
+    const QString url = persistedUrl(source);
+    return !url.isEmpty() && existsBySourceUrl(url);
+}
+
 QStringList SourceRepository::allIps()
 {
     QSqlQuery query(*m_db);
-    if (!query.exec("SELECT ip FROM tv_source_info")) {
+    if (!query.exec(withSourceEndpoints("SELECT tsi.ip FROM tv_source_info tsi WHERE tsi.ip IS NOT NULL AND tsi.ip != ''"))) {
         return {};
     }
     
@@ -129,7 +188,7 @@ QStringList SourceRepository::tsIps()
 {
     QSqlQuery query(*m_db);
     //查询TS类型（type=0）的信号源IP
-    if (!query.exec("SELECT DISTINCT ip FROM tv_source_info WHERE type = 0")) {
+    if (!query.exec(withSourceEndpoints("SELECT DISTINCT tsi.ip FROM tv_source_info tsi WHERE tsi.type = 0 AND tsi.ip IS NOT NULL AND tsi.ip != ''"))) {
         return {};
     }
     
@@ -146,8 +205,8 @@ QJsonArray SourceRepository::getCheckList(bool normalType, int order)
     QSqlQuery query(*m_db);
     
     //构建联表查询SQL
-    QString sql = "SELECT tsi.id, tsi.tv_id, tsi.ip, tsi.port, tsi.width, tsi.height, "
-                  "tsi.fps, tsi.last_check_date, tsi.type, tsi.notes, ti.name, ti.channel_id, tsi.hlg "
+    QString sql = "SELECT tsi.id, tsi.tv_id, tsi.ip, tsi.port, tsi.source_url, tsi.width, tsi.height, "
+                  "tsi.fps, tsi.last_check_date, tsi.type, tsi.notes, ti.name, ti.channel_id, tsi.hlg, tsi.source_url_converted "
                   "FROM tv_source_info tsi "
                   "JOIN tv_info ti ON ti.id = tsi.tv_id ";
     
@@ -172,7 +231,7 @@ QJsonArray SourceRepository::getCheckList(bool normalType, int order)
                "(tsi.hlg = 1) DESC, tsi.id";
     }
     
-    if (!query.exec(sql)) {
+    if (!query.exec(withSourceEndpoints(sql))) {
         qWarning() << "Failed to get check list:" << query.lastError().text();
         return {};
     }
@@ -182,17 +241,20 @@ QJsonArray SourceRepository::getCheckList(bool normalType, int order)
         QJsonObject obj;
         obj["id"] = query.value(0).toInt();
         obj["tv_id"] = query.value(1).toInt();
+        const QString url = query.value(4).toString();
         obj["ip"] = query.value(2).toString();
         obj["port"] = query.value(3).toInt();
-        obj["width"] = query.value(4).toInt();
-        obj["height"] = query.value(5).toInt();
-        obj["fps"] = query.value(6).toInt();
-        obj["last_check_date"] = query.value(7).toString();
-        obj["type"] = query.value(8).toInt();
-        obj["notes"] = query.value(9).toString();
-        obj["name"] = query.value(10).toString();
-        obj["channel_id"] = query.value(11).toInt();
-        obj["hlg"] = query.value(12).toInt();
+        obj["source_url"] = url;
+        obj["source_url_converted"] = query.value(14).toBool();
+        obj["width"] = query.value(5).toInt();
+        obj["height"] = query.value(6).toInt();
+        obj["fps"] = query.value(7).toInt();
+        obj["last_check_date"] = query.value(8).toString();
+        obj["type"] = query.value(9).toInt();
+        obj["notes"] = query.value(10).toString();
+        obj["name"] = query.value(11).toString();
+        obj["channel_id"] = query.value(12).toInt();
+        obj["hlg"] = query.value(13).toInt();
         list.append(obj);
     }
     
@@ -204,15 +266,18 @@ QJsonArray SourceRepository::getTvListByGroup(const QString &group, bool withLog
     QSqlQuery query(*m_db);
     
     // 按分组查询频道列表。
-    QString sql = "SELECT ti.channel_id, ti.name, tsi.ip, tsi.port, tsi.type, tsi.hlg, tsi.fps";
+    QString sql = "SELECT ti.channel_id, ti.name, "
+        + sourceUrlHostExpression("tsi") + " AS ip, "
+        + sourceUrlPortExpression("tsi") + " AS port, "
+        + "tsi.type, tsi.hlg, tsi.fps, tsi.source_url, tsi.source_url_converted";
     if (withLogo) sql += ", ti.logo_name";
     sql += " FROM tv_info ti "
            "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
            "WHERE ti.\"group\" = :group "
            "ORDER BY ti.channel_id, tsi.type DESC, tsi.fps DESC, tsi.hlg DESC, "
-           "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[0]')";
+        + sourceUrlHostOrderTerms("ASC", "tsi");
     
-    query.prepare(sql);
+    query.prepare(withSourceEndpoints(sql));
     query.bindValue(":group", group);
     
     if (!query.exec()) {
@@ -227,13 +292,15 @@ QJsonArray SourceRepository::getTvListByGroup(const QString &group, bool withLog
         obj["name"] = query.value(1).toString();
         obj["ip"] = query.value(2).toString();
         obj["port"] = query.value(3).toInt();
+        obj["source_url"] = query.value(7).toString();
+        obj["source_url_converted"] = query.value(8).toBool();
         obj["group"] = group;
         obj["type"] = query.value(4).toInt();
         obj["hlg"] = query.value(5).toInt();
         obj["fps"] = query.value(6).toInt();
         
         if (withLogo) {
-            obj["logo_name"] = query.value(7).toString();
+            obj["logo_name"] = query.value(9).toString();
         }
         
         list.append(obj);
@@ -245,12 +312,11 @@ QJsonArray SourceRepository::getTvListByGroup(const QString &group, bool withLog
 QStringList SourceRepository::getTestUrls(const QString &port)
 {
     QSqlQuery query(*m_db);
-    //查询测试频道（tv_id=0）并按IP自然排序
-    query.prepare("SELECT ip, port FROM tv_source_info WHERE tv_id = 0 ORDER BY "
-                  "json_extract('[' || replace(ip, '.', ',') || ']', '$[0]'), "
-                  "json_extract('[' || replace(ip, '.', ',') || ']', '$[1]'), "
-                  "json_extract('[' || replace(ip, '.', ',') || ']', '$[2]'), "
-                  "json_extract('[' || replace(ip, '.', ',') || ']', '$[3]')");
+    query.prepare(withSourceEndpoints("SELECT tsi.ip, tsi.port FROM tv_source_info tsi WHERE tv_id = 0 AND tsi.ip IS NOT NULL ORDER BY "
+                  "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[0]'), "
+                  "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[1]'), "
+                  "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[2]'), "
+                  "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[3]')"));
     
     if (!query.exec()) {
         return {};
@@ -258,9 +324,8 @@ QStringList SourceRepository::getTestUrls(const QString &port)
     
     QStringList urls;
     while (query.next()) {
-        QString ip = query.value(0).toString();
-        int p = query.value(1).toInt();
-        urls.append(QString("%1:%2").arg(ip).arg(p > 0 ? p : port.toInt()));
+        const int p = query.value(1).toInt();
+        urls.append(QString("%1:%2").arg(query.value(0).toString()).arg(p > 0 ? p : port.toInt()));
     }
     
     return urls;
@@ -270,13 +335,15 @@ QSqlQueryModel *SourceRepository::createJoinedTableModel(QObject *parent)
 {
     QSqlQueryModel *model = new QSqlQueryModel(parent);
     //创建频道-信号源联表查询模型
-    model->setQuery(
-        "SELECT ti.id, ti.channel_id, ti.name, ti.\"group\", tsi.ip, tsi.port, "
-        "tsi.width, tsi.height, tsi.fps, st.name || CASE WHEN tsi.hlg = 1 THEN '(HLG)' ELSE '' END as type, tsi.notes "
+    model->setQuery(withSourceEndpoints(
+        "SELECT ti.id, ti.channel_id, ti.name, ti.\"group\", COALESCE(NULLIF(tsi.ip, ''), tsi.source_url) AS ip, "
+        + sourceUrlPortExpression() + " AS port, "
+        "tsi.width, tsi.height, tsi.fps, st.name || CASE WHEN tsi.hlg = 1 THEN '(HLG)' ELSE '' END as type, tsi.notes, "
+        "tsi.source_url AS source_url "
         "FROM tv_info ti "
         "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
         "JOIN source_type st ON st.id = tsi.type "
-        "ORDER BY ti.channel_id, tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC",
+        "ORDER BY ti.channel_id, tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"),
         *m_db);
     
     //设置中文列标题
@@ -291,6 +358,7 @@ QSqlQueryModel *SourceRepository::createJoinedTableModel(QObject *parent)
     model->setHeaderData(8, Qt::Horizontal, "FPS");
     model->setHeaderData(9, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "类型"));
     model->setHeaderData(10, Qt::Horizontal, QCoreApplication::translate("TableHeaders", "备注"));
+    model->setHeaderData(11, Qt::Horizontal, "source_url");
     
     return model;
 }

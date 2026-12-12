@@ -61,7 +61,6 @@ class ManagerBackend : public QObject
     Q_PROPERTY(bool epgDownloading READ epgDownloading NOTIFY epgDownloadingChanged)
     Q_PROPERTY(QString groupAddress READ groupAddress WRITE setGroupAddress NOTIFY configChanged)
     Q_PROPERTY(QString groupPort READ groupPort WRITE setGroupPort NOTIFY configChanged)
-    Q_PROPERTY(int urlTypeIndex READ urlTypeIndex WRITE setUrlTypeIndex NOTIFY configChanged)
     Q_PROPERTY(bool addTestEnabled READ addTestEnabled WRITE setAddTestEnabled NOTIFY configChanged)
     Q_PROPERTY(bool mergeChannels READ mergeChannels WRITE setMergeChannels NOTIFY configChanged)
     Q_PROPERTY(bool addLogoEnabled READ addLogoEnabled WRITE setAddLogoEnabled NOTIFY configChanged)
@@ -70,6 +69,7 @@ class ManagerBackend : public QObject
     Q_PROPERTY(QString fccUrl READ fccUrl WRITE setFccUrl NOTIFY configChanged)
     Q_PROPERTY(bool fccEnabled READ fccEnabled WRITE setFccEnabled NOTIFY configChanged)
     Q_PROPERTY(QStringList selectedGroups READ selectedGroups WRITE setSelectedGroups NOTIFY configChanged)
+    Q_PROPERTY(QVariantList channelGroupOptions READ channelGroupOptions CONSTANT)
     Q_PROPERTY(QString importFilePath READ importFilePath WRITE setImportFilePath NOTIFY importFilePathChanged)
 
     //Tab0 - 浏览模型
@@ -89,12 +89,14 @@ class ManagerBackend : public QObject
     Q_PROPERTY(int checkHeight READ checkHeight NOTIFY checkHeightChanged)
     Q_PROPERTY(int checkFps READ checkFps NOTIFY checkFpsChanged)
     Q_PROPERTY(int checkHlg READ checkHlg WRITE setCheckHlg NOTIFY checkHlgChanged)
+    Q_PROPERTY(bool checkSourceUrlConverted READ checkSourceUrlConverted WRITE setCheckSourceUrlConverted NOTIFY checkSourceUrlConvertedChanged)
     Q_PROPERTY(int checkSourceType READ checkSourceType WRITE setCheckSourceType NOTIFY checkSourceTypeChanged)
     Q_PROPERTY(QString checkNotes READ checkNotes WRITE setCheckNotes NOTIFY checkNotesChanged)
     Q_PROPERTY(int dbWidth READ dbWidth NOTIFY dbWidthChanged)
     Q_PROPERTY(int dbHeight READ dbHeight NOTIFY dbHeightChanged)
     Q_PROPERTY(int dbFps READ dbFps NOTIFY dbFpsChanged)
     Q_PROPERTY(int dbHlg READ dbHlg NOTIFY dbHlgChanged)
+    Q_PROPERTY(bool dbSourceUrlConverted READ dbSourceUrlConverted NOTIFY dbSourceUrlConvertedChanged)
     Q_PROPERTY(bool valuesChanged READ valuesChanged NOTIFY valuesChangedSignal)
     Q_PROPERTY(CheckListModel* checkListModel READ checkListModel CONSTANT)
     Q_PROPERTY(QPixmap logoPixmap READ logoPixmap NOTIFY logoPixmapChanged)
@@ -120,8 +122,6 @@ public:
     void setGroupAddress(const QString &addr);
     QString groupPort() const;
     void setGroupPort(const QString &port);
-    int urlTypeIndex() const;
-    void setUrlTypeIndex(int index);
     bool addTestEnabled() const;
     void setAddTestEnabled(bool enabled);
     bool mergeChannels() const;
@@ -138,6 +138,7 @@ public:
     void setFccEnabled(bool enabled);
     QStringList selectedGroups() const;
     void setSelectedGroups(const QStringList &groups);
+    QVariantList channelGroupOptions() const;
     QString importFilePath() const;
     void setImportFilePath(const QString &path);
 
@@ -157,6 +158,8 @@ public:
     int checkFps() const;
     int checkHlg() const;
     void setCheckHlg(int hlg);
+    bool checkSourceUrlConverted() const;
+    void setCheckSourceUrlConverted(bool converted);
     int checkSourceType() const;
     void setCheckSourceType(int type);
     QString checkNotes() const;
@@ -165,6 +168,7 @@ public:
     int dbHeight() const;
     int dbFps() const;
     int dbHlg() const;
+    bool dbSourceUrlConverted() const;
     bool valuesChanged() const;
     CheckListModel* checkListModel() const;
     QPixmap logoPixmap() const;
@@ -219,6 +223,7 @@ public:
 
     //外部应用
     Q_INVOKABLE void openScannerApp();
+    Q_INVOKABLE void showFileInFolder(const QString &filePath);
 
     //初始化
     Q_INVOKABLE void initialize(const QString &configPath, const QString &dbPath);
@@ -237,12 +242,14 @@ signals:
     void checkHeightChanged();
     void checkFpsChanged();
     void checkHlgChanged();
+    void checkSourceUrlConvertedChanged();
     void checkSourceTypeChanged();
     void checkNotesChanged();
     void dbWidthChanged();
     void dbHeightChanged();
     void dbFpsChanged();
     void dbHlgChanged();
+    void dbSourceUrlConvertedChanged();
     void valuesChangedSignal();
     void logoPixmapChanged();
     void framePixmapChanged();
@@ -268,7 +275,9 @@ private slots:
     void onExportFinished();
 
 private:
-    void buildCheckUrl();
+    bool buildCheckUrl();
+    void loadCheckSource();
+    void startCurrentCheck();
 
     //服务组件
     Iptv::Core::AppConfig *m_config = nullptr;
@@ -283,6 +292,7 @@ private:
     Iptv::Logic::CheckService *m_checkService = nullptr;
     Iptv::Logic::GuideManager *m_guideManager = nullptr;
     bool m_epgDownloading = false;
+    bool m_epgManualDownload = false;
 
     //模型
     Database::SqlQueryModelQml *m_queryModel = nullptr;
@@ -295,6 +305,9 @@ private:
     bool m_checkDataChange = false;
     bool m_suppressComboSignal = false;
     QString m_currentCheckUrl;
+    QString m_checkUrlError;
+    bool m_checkSourceUrlConverted = false;
+    bool m_dbSourceUrlConverted = false;
 
     //检测输入
     QString m_checkName;

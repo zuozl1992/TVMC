@@ -115,17 +115,6 @@ void AppConfig::setGroupPort(const QString &port)
     emit configChanged();
 }
 
-int AppConfig::urlTypeIndex() const
-{
-    return value(ConfigKeys::GROUP_TYPE, 0).toInt();
-}
-
-void AppConfig::setUrlTypeIndex(int index)
-{
-    setValue(ConfigKeys::GROUP_TYPE, index);
-    emit configChanged();
-}
-
 bool AppConfig::addTestEnabled() const
 {
     return value(ConfigKeys::GROUP_ADD_TEST, false).toBool();
@@ -299,17 +288,6 @@ QString AppConfig::modelFilePath() const
 void AppConfig::setModelFilePath(const QString &path)
 {
     setValue(ConfigKeys::MODEL_FILE_PATH, path);
-    emit configChanged();
-}
-
-bool AppConfig::addTs() const
-{
-    return value(ConfigKeys::ADD_TS, ConfigKeys::DEFAULT_ADD_TS).toBool();
-}
-
-void AppConfig::setAddTs(bool enabled)
-{
-    setValue(ConfigKeys::ADD_TS, enabled);
     emit configChanged();
 }
 

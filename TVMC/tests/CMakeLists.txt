@@ -1,5 +1,9 @@
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
+add_executable(test_database_migration test_database_migration.cpp)
+target_link_libraries(test_database_migration PRIVATE Qt::Test iptv_database)
+add_test(NAME database_migration COMMAND test_database_migration)
+
 add_executable(test_update_service test_update_service.cpp)
 target_link_libraries(test_update_service PRIVATE Qt::Test iptv_network)
 add_test(NAME update_service COMMAND test_update_service)
@@ -26,6 +30,7 @@ add_executable(test_file_dialogs test_file_dialogs.cpp)
 target_link_libraries(test_file_dialogs PRIVATE Qt::Test iptv_ui)
 add_dependencies(test_file_dialogs TVMC_lrelease)
 target_compile_definitions(test_file_dialogs PRIVATE
+    TVMC_TEST_VERSION="${PROJECT_VERSION}"
     TVMC_TEST_TRANSLATION_DIR="${CMAKE_BINARY_DIR}")
 add_test(NAME file_dialogs COMMAND test_file_dialogs)
 set_tests_properties(file_dialogs PROPERTIES

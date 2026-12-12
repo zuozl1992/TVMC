@@ -20,6 +20,10 @@
 #include <QDebug>
 #include <QTimer>
 
+extern "C" {
+#include <libavutil/avutil.h>
+}
+
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
@@ -92,6 +96,8 @@ int main(int argc, char *argv[])
         engine.rootContext()->setContextProperty("languageManager", &languageManager);
         engine.rootContext()->setContextProperty("configPath", configPath);
         engine.rootContext()->setContextProperty("dbPath", dbPath);
+        engine.rootContext()->setContextProperty("qtVersion", QString::fromLatin1(qVersion()));
+        engine.rootContext()->setContextProperty("ffmpegVersion", QString::fromLatin1(av_version_info()));
 
         //加载主QML文件
         engine.load(QUrl(QStringLiteral("qrc:/qml/main.qml")));

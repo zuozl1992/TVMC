@@ -29,7 +29,11 @@ Item {
     }
 
     function refreshData() {
-        backend.sortBrowseData(sortColumn, sortAscending)
+        backend.sortBrowseData(backendSortColumn(sortColumn), sortAscending)
+    }
+
+    function backendSortColumn(col) {
+        return col < 4 ? col : col + 1
     }
 
     function loadSortedData() {
@@ -42,15 +46,14 @@ Item {
     function getColumnTitle(col) {
         var titles = [
             qsTr("频道ID"), qsTr("频道"), qsTr("分组"), qsTr("地址"),
-            qsTr("端口"), qsTr("宽"), qsTr("高"), qsTr("FPS"),
-            qsTr("类型"), qsTr("备注")
+            qsTr("宽"), qsTr("高"), qsTr("FPS"), qsTr("类型"), qsTr("备注")
         ]
         return titles[col] || ""
     }
 
     //获取列宽比例
     function getColumnRatio(col) {
-        var ratios = [0.10, 0.12, 0.08, 0.14, 0.06, 0.08, 0.08, 0.06, 0.08, 0.20]
+        var ratios = [0.10, 0.12, 0.08, 0.28, 0.08, 0.08, 0.06, 0.08, 0.12]
         return ratios[col] || 0.1
     }
 
@@ -62,7 +65,9 @@ Item {
             sortColumn = col
             sortAscending = true
         }
-        refreshData()
+        // Sort indices retain the backend's port-aware query mapping; the port
+        // field is no longer shown as a separate table column.
+        backend.sortBrowseData(backendSortColumn(col), sortAscending)
     }
 
     //获取排序指示符
@@ -153,7 +158,7 @@ Item {
                         spacing: 0
 
                         Repeater {
-                            model: 10
+                            model: 9
 
                             Rectangle {
                                 width: parent.width * getColumnRatio(index)
@@ -205,12 +210,11 @@ Item {
                             Text { width: parent.width * getColumnRatio(1); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.name || ""; font.pixelSize: 11; elide: Text.ElideRight }
                             Text { width: parent.width * getColumnRatio(2); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.group || ""; font.pixelSize: 11; elide: Text.ElideRight }
                             Text { width: parent.width * getColumnRatio(3); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.ip || ""; font.pixelSize: 11; elide: Text.ElideRight }
-                            Text { width: parent.width * getColumnRatio(4); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.port || ""; font.pixelSize: 11 }
-                            Text { width: parent.width * getColumnRatio(5); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.width || ""; font.pixelSize: 11 }
-                            Text { width: parent.width * getColumnRatio(6); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.height || ""; font.pixelSize: 11 }
-                            Text { width: parent.width * getColumnRatio(7); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.fps || ""; font.pixelSize: 11 }
-                            Text { width: parent.width * getColumnRatio(8); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.type || ""; font.pixelSize: 11 }
-                            Text { width: parent.width * getColumnRatio(9); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.notes || ""; font.pixelSize: 11; elide: Text.ElideRight }
+                            Text { width: parent.width * getColumnRatio(4); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.width || ""; font.pixelSize: 11 }
+                            Text { width: parent.width * getColumnRatio(5); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.height || ""; font.pixelSize: 11 }
+                            Text { width: parent.width * getColumnRatio(6); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.fps || ""; font.pixelSize: 11 }
+                            Text { width: parent.width * getColumnRatio(7); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.type || ""; font.pixelSize: 11 }
+                            Text { width: parent.width * getColumnRatio(8); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.notes || ""; font.pixelSize: 11; elide: Text.ElideRight }
                         }
                     }
 

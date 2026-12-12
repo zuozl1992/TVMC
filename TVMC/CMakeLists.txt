@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.19)
-project(TVMC VERSION 2.3.0 LANGUAGES CXX)
+project(TVMC VERSION 2.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,10 +13,10 @@ set(QT_QML_DEBUG OFF)
 include(cmake/Platform.cmake)
 include(cmake/FindFFmpeg.cmake)
 
-# Log archives and QXlsx use Qt's private ZIP APIs. Load their dependencies here
+# ZIP exports and EPG gzip decoding use Qt's private APIs. Load their dependencies here
 # so Qt can resolve them when finalizing the application and test targets.
 find_package(Qt6 6.12 REQUIRED COMPONENTS
-    Core CorePrivate Gui GuiPrivate Quick QuickControls2 Network Sql LinguistTools)
+    Core CorePrivate Gui GuiPrivate Quick QuickControls2 Network NetworkPrivate Sql LinguistTools)
 
 # QXlsx sources are versioned with TVMC; no submodule initialization is needed.
 add_subdirectory(third_party/qxlsx)

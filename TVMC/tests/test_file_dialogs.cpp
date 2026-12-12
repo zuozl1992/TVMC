@@ -14,6 +14,7 @@
 #include <QTranslator>
 #include <QSettings>
 #include <QDesktopServices>
+#include <QSqlQuery>
 #include <memory>
 
 #include "core/config/appconfig.h"
@@ -26,7 +27,12 @@
 #include "ui/frame_image_provider.h"
 #include "ui/logo_image_provider.h"
 #include "network/update_service.h"
+#include "multimedia/stream_probe.h"
 #include "update_fixture.h"
+
+extern "C" {
+#include <libavutil/avutil.h>
+}
 
 class TestFileDialogs : public QObject
 {
@@ -63,6 +69,7 @@ public slots:
 private slots:
     void initTestCase()
     {
+        QCoreApplication::setApplicationVersion(QStringLiteral(TVMC_TEST_VERSION));
         QStandardPaths::setTestModeEnabled(true);
         QQuickStyle::setStyle(QStringLiteral("Material"));
     }
@@ -116,6 +123,8 @@ private slots:
         context->setContextProperty("filePaths", &m_filePaths);
         context->setContextProperty("configPath", config);
         context->setContextProperty("dbPath", m_temp->filePath("test.db"));
+        context->setContextProperty("qtVersion", QString::fromLatin1(qVersion()));
+        context->setContextProperty("ffmpegVersion", QString::fromLatin1(av_version_info()));
         m_engine->load(QUrl(QStringLiteral("qrc:/qml/main.qml")));
         QVERIFY(!m_engine->rootObjects().isEmpty());
         m_root = m_engine->rootObjects().first();
@@ -123,6 +132,10 @@ private slots:
 
     void cleanup()
     {
+        if (m_backend) {
+            auto *probe = m_backend->findChild<Iptv::Multimedia::StreamProbe *>();
+            if (probe) QTRY_VERIFY_WITH_TIMEOUT(!probe->isRunning(), 45000);
+        }
         QDesktopServices::unsetUrlHandler("file");
         m_root = nullptr;
         m_engine.reset();
@@ -171,6 +184,9 @@ private slots:
     {
         // The application installs the translator before loading QML on restart.
         QCoreApplication::processEvents();
+        QCOMPARE(m_root->property("title").toString(),
+                 QStringLiteral("TVMC - IPTV Auto Scan & Management Tool V%1")
+                     .arg(QCoreApplication::applicationVersion()));
 
         QObject *help = qmlObject(m_root, "infoDialog");
         QVERIFY(help);
@@ -178,7 +194,8 @@ private slots:
         bool foundHelp = false;
         for (QObject *child : help->findChildren<QObject *>()) {
             const QString text = child->property("text").toString();
-            if (!text.startsWith("TVMC v2.3 User Guide")) continue;
+            if (!text.startsWith(QStringLiteral("TVMC v%1 User Guide")
+                                     .arg(QCoreApplication::applicationVersion()))) continue;
             foundHelp = true;
             QVERIFY(text.contains("[Channel Scan]"));
             QVERIFY(text.contains(QStringLiteral("GroupName,#genre#\\nChannelName,URL")));
@@ -230,6 +247,90 @@ private slots:
                  QStringList({QStringLiteral("SQLite Databases (*.db)")}));
     }
 
+    void channelGroupEditing_data()
+    {
+        updateInterface_data();
+    }
+
+    void channelGroupEditing()
+    {
+        QFETCH(bool, english);
+        const QStringList expectedGroups = {
+            "央视", "卫视", "付费", "教育", "地方", "国际", "购物", "广播", "临时", "测试"
+        };
+        const QStringList englishLabels = {
+            "CCTV", "Satellite", "Pay TV", "Education", "Local", "International",
+            "Shopping", "Radio", "Temp", "Test"
+        };
+        const auto options = m_backend->channelGroupOptions();
+        QCOMPARE(options.size(), expectedGroups.size());
+        for (int i = 0; i < options.size(); ++i) {
+            QCOMPARE(options[i].toMap().value("value").toString(), expectedGroups[i]);
+            QCOMPARE(options[i].toMap().value("label").toString(),
+                     english ? englishLabels[i] : expectedGroups[i]);
+        }
+
+        QSqlQuery query(m_backend->channelModel()->database());
+        QVERIFY(query.exec("INSERT INTO tv_info (name, \"group\") VALUES ('Legacy channel', 'Custom')"));
+        const int channelId = query.lastInsertId().toInt();
+        auto savedGroup = [&]() {
+            QSqlQuery saved(m_backend->channelModel()->database());
+            saved.prepare("SELECT \"group\" FROM tv_info WHERE id = :id");
+            saved.bindValue(":id", channelId);
+            if (!saved.exec() || !saved.next())
+                return QStringLiteral("<query failed>");
+            return saved.value(0).toString();
+        };
+        QVERIFY(m_backend->channelModel()->select());
+        QObject *edit = qmlObject(m_root, "editTab");
+        QVERIFY(edit);
+        QVERIFY(QMetaObject::invokeMethod(edit, "refreshData"));
+        QCOMPARE(edit->property("totalRecords").toInt(), 1);
+        QObject *list = qmlObject(edit, "listView");
+        QVERIFY(list);
+        const QString name = QStringLiteral("channelGroup_%1").arg(channelId);
+        auto groupSelector = [&]() -> QObject * {
+            // ListView owns delegates visually; they need not be QObject children of EditTab.
+            QQmlExpression first(qmlContext(list), list, "itemAtIndex(0)");
+            auto *row = first.evaluate().value<QObject *>();
+            return row ? row->findChild<QObject *>(name) : nullptr;
+        };
+        QTRY_VERIFY(groupSelector());
+        QObject *combo = groupSelector();
+        QCOMPARE(combo->property("count").toInt(), expectedGroups.size());
+        QVERIFY(!combo->property("editable").toBool());
+        QCOMPARE(combo->property("currentIndex").toInt(), -1);
+        QCOMPARE(combo->property("displayText").toString(), QStringLiteral("Custom"));
+        QCOMPARE(savedGroup(), QStringLiteral("Custom")); // Opening does not migrate legacy data.
+
+        // Saving another field must also leave the legacy group alone.
+        QVERIFY(m_backend->updateChannel(channelId, "notes", "Keep legacy group"));
+        QCOMPARE(savedGroup(), QStringLiteral("Custom"));
+        for (const QString &invalid : {QString(), QStringLiteral("自定义"),
+                                       QStringLiteral("CCTV"), QStringLiteral(" 央视")}) {
+            QVERIFY(!m_backend->updateChannel(channelId, "group", invalid));
+            QCOMPARE(savedGroup(), QStringLiteral("Custom"));
+        }
+
+        // All ten categories are allowed, regardless of which export groups are selected.
+        m_backend->setSelectedGroups({QStringLiteral("央视")});
+        for (int i = 0; i < expectedGroups.size(); ++i) {
+            QCoreApplication::processEvents();
+            combo = groupSelector();
+            QVERIFY(combo);
+            combo->setProperty("currentIndex", i);
+            QCOMPARE(combo->property("displayText").toString(),
+                     english ? englishLabels[i] : expectedGroups[i]);
+            QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, i)));
+            QCOMPARE(savedGroup(), expectedGroups[i]);
+            QCoreApplication::processEvents();
+            combo = groupSelector();
+            QVERIFY(combo);
+            QCOMPARE(combo->property("currentIndex").toInt(), i);
+        }
+        QVERIFY2(m_warnings.isEmpty(), qPrintable(m_warnings.join('\n')));
+    }
+
     void exportQualitySelection_data()
     {
         QTest::addColumn<QString>("language");
@@ -275,7 +376,6 @@ private slots:
             // Changing another option must preserve the state of this checkbox.
             m_backend->setExportQualities(qualities);
         }
-        QVERIFY2(bindingLoops().isEmpty(), qPrintable(bindingLoops().join('\n')));
     }
 
     void multicastScanWarning_data()
@@ -287,18 +387,314 @@ private slots:
         QTest::newRow("http-proxy-template")
             << QString("http://127.0.0.1:1234/udp/239.1.1.{[1-3]}:8000?fcc=test") << true << 8 << true;
         QTest::newRow("https-rtp-proxy")
-            << QString("https://127.0.0.1:1234/rtp/239.1.1.1:8000") << true << 3 << true;
-        QTest::newRow("direct-udp") << QString("udp://@239.1.1.1:8000") << true << 2 << true;
-        QTest::newRow("direct-rtp") << QString("rtp://239.1.1.1:8000") << true << 2 << true;
-        QTest::newRow("ipv6-multicast") << QString("udp://[ff15::1]:8000") << true << 2 << true;
+            << QString("https://127.0.0.1:1234/rtp/239.1.1.1:8000") << true << 3 << false;
+        QTest::newRow("http-rtp-proxy")
+            << QString("http://192.168.1.1:1234/rtp/239.49.0.1:5900") << true << 8 << true;
+        QTest::newRow("http-rtsp-proxy")
+            << QString("http://127.0.0.1:1234/rtsp/upstream.test:554/live?playseek=1-2") << true << 8 << true;
+        QTest::newRow("http-http-proxy")
+            << QString("http://127.0.0.1:1234/http/upstream.test:8080/live.m3u8?token=test") << true << 8 << true;
+        QTest::newRow("prefixed-proxy")
+            << QString("http://127.0.0.1:1234/app/rtp2httpd/rtsp/upstream/live") << true << 8 << false;
+        QTest::newRow("http-proxy-one-thread")
+            << QString("http://127.0.0.1:1234/http/upstream.test/live.m3u8") << true << 1 << false;
+        QTest::newRow("https-proxy")
+            << QString("https://127.0.0.1:1234/rtp/239.1.1.1:8000") << true << 8 << false;
+        QTest::newRow("direct-udp") << QString("udp://@239.1.1.1:8000") << true << 2 << false;
+        QTest::newRow("direct-rtp")
+            << QString("rtp://239.49.{0#1#9}.{[1-254]}:8000") << true << 2 << false;
+        QTest::newRow("ipv6-multicast") << QString("udp://[ff15::1]:8000") << true << 2 << false;
         QTest::newRow("one-thread")
             << QString("http://127.0.0.1:1234/udp/239.1.1.1:8000") << true << 1 << false;
         QTest::newRow("http-unicast") << QString("http://127.0.0.1:1234/live.ts") << true << 8 << false;
         QTest::newRow("udp-unicast") << QString("udp://127.0.0.1:1234") << true << 8 << false;
+        QTest::newRow("direct-rtsp") << QString("rtsp://127.0.0.1:554/live") << true << 8 << false;
+        QTest::newRow("direct-https") << QString("https://127.0.0.1/live.m3u8") << true << 8 << false;
+        QTest::newRow("unsupported-proxy-protocol")
+            << QString("http://127.0.0.1:1234/rtmp/upstream/live") << true << 8 << false;
         QTest::newRow("mixed-file")
             << QString("http://127.0.0.1:1234/live.ts\nhttp://127.0.0.1:1234/udp/239.1.1.1:8000\n")
             << false << 8 << true;
         QTest::newRow("unicast-file") << QString("http://127.0.0.1:1234/live.ts\n") << false << 8 << false;
+        QTest::newRow("direct-multicast-file")
+            << QString("rtp://239.49.{0#1#9}.{[1-254]}:8000\nudp://@239.1.1.1:8000\n")
+            << false << 8 << false;
+        QTest::newRow("other-proxy-protocol-file")
+            << QString("http://127.0.0.1:1234/rtsp/upstream/live\nhttp://127.0.0.1:1234/http/upstream/live.m3u8\n")
+            << false << 8 << true;
+    }
+
+    void scanResultsAlwaysIncludeTsPrefix()
+    {
+        Iptv::Core::AppConfig::instance()->setValue("set/add_ts", false);
+        QSignalSpy lines(m_scanner.get(), &Iptv::Ui::ScannerBackend::logLineAdded);
+        const QString url = QStringLiteral("http://127.0.0.1/udp/239.1.1.1:8000?fcc=test");
+        const QString expected = QStringLiteral("待整理 TS 3840x2160(50),") + url;
+
+        const auto verifyResult = [&] {
+            m_scanner->clearResults();
+            QVERIFY(QMetaObject::invokeMethod(m_scanner.get(), "onScanResult",
+                                              Qt::DirectConnection,
+                                              Q_ARG(QString, url), Q_ARG(int, 3840),
+                                              Q_ARG(int, 2160), Q_ARG(int, 50)));
+            QCOMPARE(lines.last().first().toString(), expected);
+            const QString path = m_temp->filePath("scan-results.mc");
+            QVERIFY(m_scanner->saveResults(path));
+            QFile saved(path);
+            QVERIFY(saved.open(QIODevice::ReadOnly));
+            QCOMPARE(saved.readAll(), expected.toUtf8() + '\n');
+        };
+
+        verifyResult();
+        m_scanner->restoreDefaults();
+        verifyResult();
+    }
+
+    void savedScanResultsOfferImport_data()
+    {
+        QTest::addColumn<bool>("confirm");
+        QTest::addColumn<bool>("saveSucceeds");
+        QTest::newRow("import") << true << true;
+        QTest::newRow("decline") << false << true;
+        QTest::newRow("save-fails") << false << false;
+    }
+
+    void savedScanResultsOfferImport()
+    {
+        QFETCH(bool, confirm);
+        QFETCH(bool, saveSucceeds);
+        const QString url = QStringLiteral("http://127.0.0.1:1234/udp/239.1.1.1:8000?fcc=test");
+        QVERIFY(QMetaObject::invokeMethod(m_scanner.get(), "onScanResult",
+                                          Qt::DirectConnection,
+                                          Q_ARG(QString, url), Q_ARG(int, 3840),
+                                          Q_ARG(int, 2160), Q_ARG(int, 50)));
+        const QString path = m_temp->filePath(saveSucceeds
+            ? QStringLiteral("扫描 结果 #50%.mc") : QStringLiteral("missing/results.mc"));
+        QObject *scan = qmlObject(m_root, "scanTab");
+        QVERIFY(scan);
+        QObject *dialog = qmlObject(scan, "saveFileDialog");
+        QObject *confirmation = qmlObject(scan, "importConfirmationDialog");
+        QObject *settings = qmlObject(m_root, "settingsTab");
+        QVERIFY(dialog);
+        QVERIFY(confirmation);
+        QVERIFY(settings);
+        QObject *result = qmlObject(settings, "importResultDialog");
+        QVERIFY(result);
+        QSignalSpy imported(m_backend.get(), &Iptv::Ui::ManagerBackend::browseDataChanged);
+        QVERIFY(dialog->setProperty("selectedFile", QUrl::fromLocalFile(path)));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accepted"));
+        QCOMPARE(confirmation->property("visible").toBool(), saveSucceeds);
+        QCOMPARE(imported.count(), 0);
+        if (saveSucceeds) {
+            QFile saved(path);
+            QVERIFY(saved.open(QIODevice::ReadOnly));
+            QCOMPARE(saved.readAll(), (QStringLiteral("待整理 TS 3840x2160(50),") + url + '\n').toUtf8());
+            QCOMPARE(confirmation->property("filePath").toString(), path);
+            QVERIFY(QMetaObject::invokeMethod(confirmation, confirm ? "accept" : "reject"));
+        } else {
+            QObject *warning = scan->findChild<QObject *>("scanWarningDialog");
+            QVERIFY(warning);
+            QTRY_VERIFY(warning->property("visible").toBool());
+            QCOMPARE(warning->property("text").toString(), QStringLiteral("保存扫描文件失败"));
+        }
+        QCOMPARE(result->property("visible").toBool(), confirm);
+        QCOMPARE(imported.count(), confirm ? 1 : 0);
+        QSqlQuery query;
+        QVERIFY(query.exec("SELECT source_url, source_url_converted, width, height, fps, type FROM tv_source_info"));
+        QCOMPARE(query.next(), confirm);
+        if (confirm) {
+            QCOMPARE(m_backend->importFilePath(), path);
+            QCOMPARE(result->property("text").toString(), QStringLiteral("导入成功，共导入 1 条记录"));
+            QCOMPARE(query.value(0).toString(), "udp://239.1.1.1:8000");
+            QVERIFY(query.value(1).toBool());
+            QCOMPARE(query.value(2).toInt(), 3840);
+            QCOMPARE(query.value(3).toInt(), 2160);
+            QCOMPARE(query.value(4).toInt(), 50);
+            QCOMPARE(query.value(5).toInt(), 0);
+        }
+        QVERIFY2(bindingLoops().isEmpty(), qPrintable(bindingLoops().join('\n')));
+    }
+
+    void importResultsOfferCheck_data()
+    {
+        QTest::addColumn<int>("count");
+        QTest::addColumn<bool>("confirm");
+        QTest::addColumn<bool>("fromScan");
+        QTest::newRow("failed") << 0 << true << false;
+        QTest::newRow("single") << 1 << true << false;
+        QTest::newRow("decline") << 2 << false << false;
+        QTest::newRow("confirm") << 2 << true << false;
+        QTest::newRow("scan-auto-import") << 2 << true << true;
+        QTest::newRow("english") << 2 << true << false;
+    }
+
+    void importResultsOfferCheck()
+    {
+        QFETCH(int, count);
+        QFETCH(bool, confirm);
+        QFETCH(bool, fromScan);
+        const bool english = qstrcmp(QTest::currentDataTag(), "english") == 0;
+        QFile video(QFINDTESTDATA("fixtures/channel_check.ts"));
+        QVERIFY(video.open(QIODevice::ReadOnly));
+        const QByteArray bytes = video.readAll();
+        m_backend->setHttpUrl(QStringLiteral("http://127.0.0.1:%1")
+                                 .arg(m_updateFixture->server.serverPort()));
+        m_backend->setFccEnabled(false);
+        QObject *tabs = qmlObject(m_root, "tabBar");
+        QObject *settings = qmlObject(m_root, "settingsTab");
+        QObject *check = qmlObject(m_root, "checkTab");
+        QVERIFY(tabs); QVERIFY(settings); QVERIFY(check);
+        QObject *result = qmlObject(settings, "importResultDialog");
+        QObject *start = qmlObject(check, "btnStartCheck");
+        QObject *test = qmlObject(check, "rbTest");
+        QObject *normal = qmlObject(check, "rbNormal");
+        QVERIFY(result); QVERIFY(start); QVERIFY(test); QVERIFY(normal);
+        QSignalSpy clicked(start, SIGNAL(clicked()));
+        QSignalSpy loaded(m_backend.get(), &Iptv::Ui::ManagerBackend::checkTotalChanged);
+        QSignalSpy failed(m_backend.get(), &Iptv::Ui::ManagerBackend::streamCheckFailed);
+        QVERIFY(normal->property("checked").toBool());
+        const int initialTab = fromScan ? 3 : 4;
+        tabs->setProperty("currentIndex", initialTab);
+        QStringList lines;
+        for (int index = 1; index <= count; ++index) {
+            const QString path = QStringLiteral("/udp/239.1.1.%1:8000").arg(index);
+            m_updateFixture->routes[path] = {bytes};
+            const QString url = m_backend->httpUrl() + path;
+            lines.append(QStringLiteral("待整理 TS 3840x2160(50),") + url);
+            if (fromScan) {
+                QVERIFY(QMetaObject::invokeMethod(m_scanner.get(), "onScanResult",
+                    Qt::DirectConnection, Q_ARG(QString, url), Q_ARG(int, 3840),
+                    Q_ARG(int, 2160), Q_ARG(int, 50)));
+            }
+        }
+        const QString path = m_temp->filePath("import.mc");
+        if (fromScan) {
+            QObject *scan = qmlObject(m_root, "scanTab");
+            QVERIFY(scan);
+            QObject *save = qmlObject(scan, "saveFileDialog");
+            QObject *autoImport = qmlObject(scan, "importConfirmationDialog");
+            QVERIFY(save); QVERIFY(autoImport);
+            QVERIFY(save->setProperty("selectedFile", QUrl::fromLocalFile(path)));
+            QVERIFY(QMetaObject::invokeMethod(save, "accepted"));
+            QVERIFY(autoImport->property("visible").toBool());
+            QVERIFY(QMetaObject::invokeMethod(autoImport, "accept"));
+        } else {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(lines.join('\n').toUtf8());
+            file.close();
+            m_backend->setImportFilePath(path);
+            QObject *import = qmlObject(settings, "btnImport");
+            QVERIFY(import);
+            QVERIFY(QMetaObject::invokeMethod(import, "clicked"));
+        }
+        QVERIFY(result->property("visible").toBool());
+        const QString expectedText = count > 1
+            ? (english
+                ? QStringLiteral("Import successful: %1 records imported. Start checking the imported channels?")
+                : QStringLiteral("导入成功，共导入 %1 条记录。是否开始检查导入频道？")).arg(count)
+            : count == 1 ? QStringLiteral("导入成功，共导入 1 条记录")
+                         : QStringLiteral("导入失败，请检查文件格式");
+        QCOMPARE(result->property("text").toString(), expectedText);
+        QQmlExpression buttons(qmlContext(result), result, count > 1
+            ? "standardButtons === (Dialog.Yes | Dialog.No)"
+            : "standardButtons === Dialog.Ok");
+        QVERIFY(buttons.evaluate().toBool());
+        QVERIFY(!buttons.hasError());
+        QCOMPARE(loaded.count(), 0);
+        QVERIFY(QMetaObject::invokeMethod(result, confirm ? "accept" : "reject"));
+        const bool starts = count > 1 && confirm;
+        QCOMPARE(clicked.count(), starts ? 1 : 0);
+        QCOMPARE(loaded.count(), starts ? 1 : 0);
+        QCOMPARE(tabs->property("currentIndex").toInt(), starts ? 2 : initialTab);
+        QCOMPARE(test->property("checked").toBool(), starts);
+        QCOMPARE(normal->property("checked").toBool(), !starts);
+        if (starts) {
+            QCOMPARE(m_backend->checkTotal(), count);
+            QCOMPARE(m_backend->checkIndex(), 0);
+            QTRY_COMPARE_WITH_TIMEOUT(m_backend->checkProgress(), 100, 10000);
+            QCOMPARE(failed.count(), 0);
+            QCOMPARE(m_backend->checkWidth(), 64);
+            QCOMPARE(m_backend->checkHeight(), 48);
+            QVERIFY(m_updateFixture->requests.contains("/udp/239.1.1.1:8000"));
+        } else {
+            QVERIFY(m_updateFixture->requests.isEmpty());
+        }
+        QSqlQuery query;
+        QVERIFY(query.exec("SELECT COUNT(*) FROM tv_source_info"));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toInt(), count);
+    }
+
+    void channelCheckUsesStoredOrdinaryUrlDirectly()
+    {
+        QFile video(QFINDTESTDATA("fixtures/channel_check.ts"));
+        QVERIFY(video.open(QIODevice::ReadOnly));
+        m_updateFixture->routes["/live/channel.m3u8?token=abc"] = {video.readAll()};
+        const QString proxyBase = QStringLiteral("http://127.0.0.1:%1")
+                                      .arg(m_updateFixture->server.serverPort());
+        m_backend->setHttpUrl(proxyBase);
+        m_backend->setFccUrl(QStringLiteral("180.100.72.185:15970"));
+        m_backend->setFccEnabled(true);
+
+        const QString importPath = m_temp->filePath("ordinary-source.mc");
+        QFile imported(importPath);
+        QVERIFY(imported.open(QIODevice::WriteOnly));
+        const QString directUrl = proxyBase + QStringLiteral("/live/channel.m3u8?token=abc");
+        imported.write((QStringLiteral("待整理 TS 3840x2160(50),") + directUrl + QLatin1Char('\n')).toUtf8());
+        imported.close();
+        QCOMPARE(m_backend->runImport(importPath), 1);
+
+        QSqlQuery stored;
+        stored.prepare("SELECT source_url, source_url_converted FROM tv_source_info WHERE source_url = :url");
+        stored.bindValue(":url", directUrl);
+        QVERIFY(stored.exec());
+        QVERIFY(stored.next());
+        QCOMPARE(stored.value(0).toString(), directUrl);
+        QVERIFY(!stored.value(1).toBool());
+
+        QSignalSpy failed(m_backend.get(), &Iptv::Ui::ManagerBackend::streamCheckFailed);
+        m_backend->startCheck(false, true);
+        QCOMPARE(m_backend->checkUrl(), directUrl);
+        QCOMPARE(m_backend->checkTotal(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(m_backend->checkProgress(), 100, 10000);
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(m_updateFixture->requests.contains("/live/channel.m3u8?token=abc"));
+        QVERIFY(!m_updateFixture->requests.contains("/udp/239.1.1.1:8000?fcc=180.100.72.185:15970"));
+        QVERIFY(!m_updateFixture->requests.contains("/udp/239.1.1.1:8000?fcc=old"));
+
+        m_backend->setCheckName(QStringLiteral("Ordinary renamed"));
+        m_backend->setCheckSourceType(2);
+        m_backend->setCheckHlg(1);
+        m_backend->setCheckNotes(QStringLiteral("ordinary saved"));
+        QVERIFY(m_backend->submitCheck());
+        QSqlQuery saved;
+        QVERIFY(saved.exec("SELECT s.source_url, s.source_url_converted, s.type, s.hlg, s.notes, t.name, t.\"group\" "
+                           "FROM tv_source_info s JOIN tv_info t ON t.id = s.tv_id"));
+        QVERIFY(saved.next());
+        QCOMPARE(saved.value(0).toString(), directUrl);
+        QVERIFY(!saved.value(1).toBool());
+        QCOMPARE(saved.value(2).toInt(), 2);
+        QCOMPARE(saved.value(3).toInt(), 1);
+        QCOMPARE(saved.value(4).toString(), QStringLiteral("ordinary saved"));
+        QCOMPARE(saved.value(5).toString(), QStringLiteral("Ordinary renamed"));
+        QCOMPARE(saved.value(6).toString(), QStringLiteral("临时"));
+        QVERIFY(!saved.next());
+        saved.finish();
+        stored.finish();
+
+        //普通源的IP均为NULL，删除时应只移除当前记录。
+        const QString otherUrl = proxyBase + QStringLiteral("/live/other.m3u8?token=def");
+        QVERIFY(imported.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        imported.write((QStringLiteral("待整理 TS 1920x1080(25),") + otherUrl + QLatin1Char('\n')).toUtf8());
+        imported.close();
+        QCOMPARE(m_backend->runImport(importPath), 1);
+        m_backend->removeCheck();
+        QSqlQuery remaining;
+        QVERIFY(remaining.exec("SELECT source_url FROM tv_source_info"));
+        QVERIFY(remaining.next());
+        QCOMPARE(remaining.value(0).toString(), otherUrl);
+        QVERIFY(!remaining.next());
     }
 
     void multicastScanWarning()

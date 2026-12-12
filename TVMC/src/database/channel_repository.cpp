@@ -109,6 +109,47 @@ bool ChannelRepository::deleteChannel(int id)
     return true;
 }
 
+bool ChannelRepository::mergeChannels(int sourceId, int targetId)
+{
+    if (sourceId < 0 || targetId < 0 || sourceId == targetId || !m_db || !m_db->isOpen())
+        return false;
+    if (!m_db->transaction()) {
+        qWarning() << "Failed to start channel merge transaction:" << m_db->lastError().text();
+        return false;
+    }
+
+    if (findById(sourceId).id < 0 || findById(targetId).id < 0) {
+        m_db->rollback();
+        return false;
+    }
+
+    // IP and source_url are globally unique: only the foreign key changes.
+    QSqlQuery moveQuery(*m_db);
+    moveQuery.prepare("UPDATE tv_source_info SET tv_id = :target_id WHERE tv_id = :source_id");
+    moveQuery.bindValue(":source_id", sourceId);
+    moveQuery.bindValue(":target_id", targetId);
+    if (!moveQuery.exec()) {
+        qWarning() << "Failed to merge channel sources:" << moveQuery.lastError().text();
+        m_db->rollback();
+        return false;
+    }
+
+    QSqlQuery deleteChannelQuery(*m_db);
+    deleteChannelQuery.prepare("DELETE FROM tv_info WHERE id = :source_id");
+    deleteChannelQuery.bindValue(":source_id", sourceId);
+    if (!deleteChannelQuery.exec() || deleteChannelQuery.numRowsAffected() != 1) {
+        qWarning() << "Failed to delete merged channel:" << deleteChannelQuery.lastError().text();
+        m_db->rollback();
+        return false;
+    }
+    if (!m_db->commit()) {
+        qWarning() << "Failed to commit channel merge:" << m_db->lastError().text();
+        m_db->rollback();
+        return false;
+    }
+    return true;
+}
+
 bool ChannelRepository::deleteAll()
 {
     QSqlQuery query(*m_db);

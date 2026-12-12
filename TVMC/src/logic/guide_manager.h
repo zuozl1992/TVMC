@@ -38,11 +38,14 @@ public:
 
     /** @brief 是否已加载指南数据 */
     bool isLoaded() const;
+    bool isDownloading() const;
 
 signals:
+    void downloadingChanged();
     void downloadFinished(const QString &error);
 
 private:
+    void startDownload(const QUrl &url, bool loadWhenFinished);
     bool loadCache();
     QString saveDownload(QByteArray data) const;
     QString cachePath() const;
@@ -51,6 +54,7 @@ private:
     QString m_configDir;
     QHash<QString, int> m_channelIdMap;     ///< 频道名称 -> 频道ID映射
     bool m_loaded = false;                  ///< 是否已加载指南数据
+    bool m_downloading = false;
 };
 
 } // namespace Iptv::Logic

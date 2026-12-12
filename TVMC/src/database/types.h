@@ -27,8 +27,10 @@ struct TvChannel {
 struct TvSource {
     int id = -1;                ///< 数据库主键ID
     int tvId = -1;              ///< 关联的频道ID
-    QString ip;                 ///< 流媒体源IP地址
-    int port = 0;               ///< 端口号
+    QString ip;                 ///< 旧调用方的临时IP输入，持久化时转换成sourceUrl
+    int port = 0;               ///< 旧调用方的临时端口输入，持久化时转换成sourceUrl
+    QString sourceUrl;          ///< 统一保存的完整播放地址
+    bool sourceUrlConverted = false; ///< 是否由代理地址转换得到
     int width = 0;              ///< 视频宽度
     int height = 0;             ///< 视频高度
     int fps = 0;                ///< 帧率

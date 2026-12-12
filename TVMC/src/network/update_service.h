@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QFile>
+#include <QDateTime>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QPointer>
@@ -74,6 +75,7 @@ private:
     QNetworkAccessManager *m_network;
     QPointer<QNetworkReply> m_reply;
     QTimer m_deadline;
+    QDateTime m_checkRetryAt;
     bool m_checking = false;
     bool m_downloading = false;
     bool m_available = false;

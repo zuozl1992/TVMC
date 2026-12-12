@@ -2,6 +2,8 @@
 
 #include "stream_info.h"
 #include <QString>
+#include <QElapsedTimer>
+#include <functional>
 
 struct AVFormatContext;
 struct AVCodecContext;
@@ -17,7 +19,7 @@ namespace Iptv::Multimedia {
 class VideoDecoder
 {
 public:
-    VideoDecoder();
+    explicit VideoDecoder(std::function<bool()> interrupted = {});
     ~VideoDecoder();
 
     /** @brief 打开流媒体URL
@@ -49,6 +51,7 @@ public:
     qint64 streamInfoTimeMs() const { return m_streamInfoTimeMs; }
 
 private:
+    static int interruptCallback(void *opaque);
     void freeFrameData();
     bool fail(int code, const QString &stage);
 
@@ -64,6 +67,9 @@ private:
     QString m_lastErrorStage;
     qint64 m_openTimeMs = 0;
     qint64 m_streamInfoTimeMs = 0;
+    std::function<bool()> m_interrupted;
+    QElapsedTimer m_phaseTimer;
+    bool m_phaseTimedOut = false;
 };
 
 } // namespace Iptv::Multimedia

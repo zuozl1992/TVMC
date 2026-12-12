@@ -32,7 +32,12 @@ protected:
 
 struct UpdateFixture
 {
-    struct Response { QByteArray body; int status = 200; bool hold = false; };
+    struct Response {
+        QByteArray body;
+        int status = 200;
+        bool hold = false;
+        QByteArray retryAfter;
+    };
     QTcpServer server;
     UpdateTestNetwork network;
     QMap<QString, Response> routes;
@@ -60,6 +65,8 @@ struct UpdateFixture
                     const auto length = response.body.size() + (response.hold ? 100000 : 0);
                     socket->write("HTTP/1.1 " + QByteArray::number(response.status)
                         + " Result\r\nContent-Length: " + QByteArray::number(length)
+                        + (response.retryAfter.isEmpty() ? QByteArray()
+                            : "\r\nRetry-After: " + response.retryAfter)
                         + "\r\nConnection: close\r\n\r\n" + response.body);
                     if (!response.hold) socket->disconnectFromHost();
                 });

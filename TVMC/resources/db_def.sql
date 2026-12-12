@@ -62,8 +62,6 @@ DROP TABLE IF EXISTS "tv_source_info";
 CREATE TABLE "tv_source_info" (
   "id" int NOT NULL,
   "tv_id" int NOT NULL,
-  "ip" varchar(255) DEFAULT NULL,
-  "port" int DEFAULT NULL,
   "width" int NOT NULL,
   "height" int NOT NULL,
   "fps" int NOT NULL,
@@ -71,14 +69,18 @@ CREATE TABLE "tv_source_info" (
   "type" int NOT NULL DEFAULT 0,
   "notes" text,
   "hlg" int NOT NULL DEFAULT -1 CHECK ("hlg" IN (-1, 0, 1)),
+  "source_url" text DEFAULT NULL,
+  "source_url_converted" int NOT NULL DEFAULT 0 CHECK ("source_url_converted" IN (0, 1)),
   PRIMARY KEY ("id"),
   CONSTRAINT "tv_source_info_ibfk_1" FOREIGN KEY ("tv_id") REFERENCES "tv_info" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT "tv_source_info_ibfk_2" FOREIGN KEY ("type") REFERENCES "source_type" ("id") ON DELETE RESTRICT ON UPDATE RESTRICT,
-  UNIQUE ("ip" ASC)
+  CONSTRAINT "tv_source_info_ibfk_2" FOREIGN KEY ("type") REFERENCES "source_type" ("id") ON DELETE RESTRICT ON UPDATE RESTRICT
 );
 
 -- ----------------------------
 -- Records of tv_source_info
 -- ----------------------------
 
+CREATE UNIQUE INDEX "idx_tv_source_info_source_url" ON "tv_source_info" ("source_url");
+
+PRAGMA user_version = 4;
 PRAGMA foreign_keys = true;

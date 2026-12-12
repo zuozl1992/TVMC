@@ -18,6 +18,17 @@ StreamProbe::StreamProbe(QObject *parent)
 {
 }
 
+StreamProbe::~StreamProbe()
+{
+    requestInterruption();
+    wait();
+}
+
+void StreamProbe::setTimeout(int ms)
+{
+    if (!isRunning()) m_timeoutMs = qMax(100, ms);
+}
+
 void StreamProbe::probe(const QString &url, const QJsonObject &sourceInfo)
 {
     if (isRunning()) {
@@ -32,9 +43,11 @@ void StreamProbe::probe(const QString &url, const QJsonObject &sourceInfo)
 
 void StreamProbe::run()
 {
-    VideoDecoder decoder;
     QElapsedTimer totalTimer;
     totalTimer.start();
+    const auto expired = [&] { return totalTimer.hasExpired(m_timeoutMs); };
+    const auto interrupted = [&] { return isInterruptionRequested() || expired(); };
+    VideoDecoder decoder(interrupted);
     const QString diagnosticUrl = QUrl(m_url).toString(QUrl::RemoveUserInfo | QUrl::RemoveQuery);
     constexpr int maxAttempts = 3;
     int attempt = 0;
@@ -52,6 +65,7 @@ void StreamProbe::run()
     };
 
     while (++attempt <= maxAttempts) {
+        if (interrupted()) break;
         emit progressChanged(1);
         QElapsedTimer phaseTimer;
         phaseTimer.start();
@@ -63,7 +77,7 @@ void StreamProbe::run()
                 || code == AVERROR(ETIMEDOUT) || code == AVERROR(EIO)
                 || code == AVERROR(EAGAIN) || code == AVERROR(ECONNRESET)
                 || code == AVERROR(ECONNREFUSED) || code == AVERROR_EOF;
-            retry = transient && attempt < maxAttempts;
+            retry = transient && attempt < maxAttempts && !interrupted();
             failureMessage = tr("打开失败");
             logFailure(decoder.lastErrorStage(), code, retry, phaseTimer.elapsed());
         } else {
@@ -89,11 +103,14 @@ void StreamProbe::run()
         // 先关闭当前连接，再等待代理释放资源。
         decoder.close();
         if (!retry) break;
-        QThread::msleep(500 * attempt);
+        for (int elapsed = 0; elapsed < 500 * attempt && !interrupted(); elapsed += 25)
+            QThread::msleep(25);
     }
     
     if (!opened) {
-        emit probeFailed(failureMessage);
+        emit probeFailed(isInterruptionRequested() ? tr("检查已取消")
+                         : expired() || decoder.lastError() == AVERROR(ETIMEDOUT)
+                             ? tr("检查超时，请重试") : failureMessage);
         return;
     }
     
@@ -104,7 +121,9 @@ void StreamProbe::run()
     decodeTimer.start();
     if (!decoder.decodeKeyFrame()) {
         logFailure(decoder.lastErrorStage(), decoder.lastError(), false, decodeTimer.elapsed());
-        emit probeFailed(tr("解码失败"));
+        emit probeFailed(isInterruptionRequested() ? tr("检查已取消")
+                         : expired() || decoder.lastError() == AVERROR(ETIMEDOUT)
+                             ? tr("检查超时，请重试") : tr("解码失败"));
         return;
     }
     
