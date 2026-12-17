@@ -93,6 +93,23 @@ bool AppConfig::setEpgUrl(const QString &url)
     return true;
 }
 
+CatchupTemplate AppConfig::catchupTemplate() const
+{
+    return {value(ConfigKeys::CATCHUP_TEMPLATE).toString().trimmed(),
+            value(ConfigKeys::CATCHUP_PATH_FROM).toString().trimmed(),
+            value(ConfigKeys::CATCHUP_PATH_TO).toString().trimmed()};
+}
+
+void AppConfig::setCatchupTemplate(const CatchupTemplate &value)
+{
+    if (!m_settings) return;
+    m_settings->setValue(ConfigKeys::CATCHUP_TEMPLATE, value.query);
+    m_settings->setValue(ConfigKeys::CATCHUP_PATH_FROM, value.pathFrom);
+    m_settings->setValue(ConfigKeys::CATCHUP_PATH_TO, value.pathTo);
+    m_settings->sync();
+    emit configChanged();
+}
+
 QString AppConfig::groupAddress() const
 {
     return value(ConfigKeys::GROUP_URL, ConfigKeys::DEFAULT_GROUP_URL).toString();

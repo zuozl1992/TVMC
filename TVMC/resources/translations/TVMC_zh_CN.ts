@@ -463,6 +463,10 @@
 <context>
     <name>CheckTab</name>
     <message>
+        <source>回看</source>
+        <translation>回看</translation>
+    </message>
+    <message>
         <source>启动检查</source>
         <translation>启动检查</translation>
     </message>
@@ -621,6 +625,22 @@
 </context>
 <context>
     <name>SettingsTab</name>
+    <message>
+        <source>回看模板</source>
+        <translation>回看模板</translation>
+    </message>
+    <message>
+        <source>路径替换</source>
+        <translation>路径替换</translation>
+    </message>
+    <message>
+        <source>原路径前缀</source>
+        <translation>原路径前缀</translation>
+    </message>
+    <message>
+        <source>回看路径前缀</source>
+        <translation>回看路径前缀</translation>
+    </message>
     <message>
         <source>导出日志</source>
         <translation>导出日志</translation>
@@ -1015,6 +1035,26 @@
 <context>
     <name>Iptv::Ui::ManagerBackend</name>
     <message>
+        <source>无法保存回看设置。</source>
+        <translation>无法保存回看设置。</translation>
+    </message>
+    <message>
+        <source>请在软件配置中填写有效的回看模板和路径替换。</source>
+        <translation>请在软件配置中填写有效的回看模板和路径替换。</translation>
+    </message>
+    <message>
+        <source>当前源地址与回看模板不匹配。</source>
+        <translation>当前源地址与回看模板不匹配。</translation>
+    </message>
+    <message>
+        <source>回看 %1 至 %2</source>
+        <translation>回看 %1 至 %2</translation>
+    </message>
+    <message>
+        <source>回看失败：%1</source>
+        <translation>回看失败：%1</translation>
+    </message>
+    <message>
         <source>EPG 尚未加载，请检查 EPG 配置或等待下载完成。</source>
         <translation>EPG 尚未加载，请检查 EPG 配置或等待下载完成。</translation>
     </message>
@@ -1354,6 +1394,17 @@
     <message>
         <source>Failed to load image data</source>
         <translation>Failed to load image data</translation>
+    </message>
+</context>
+<context>
+    <name>Iptv::Ui::CheckListModel</name>
+    <message>
+        <source>支持回看</source>
+        <translation>支持回看</translation>
+    </message>
+    <message>
+        <source>不支持回看</source>
+        <translation>不支持回看</translation>
     </message>
 </context>
 <context>

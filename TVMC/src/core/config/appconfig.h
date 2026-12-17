@@ -4,6 +4,7 @@
 #include <QSettings>
 #include <QString>
 #include <QStringList>
+#include "catchup_template.h"
 
 namespace Iptv::Core {
 
@@ -59,6 +60,8 @@ public:
 
     QString epgUrl() const;
     bool setEpgUrl(const QString &url);
+    CatchupTemplate catchupTemplate() const;
+    void setCatchupTemplate(const CatchupTemplate &value);
 
     // ==================== Manager: 组播/扫描设置 ====================
     QString groupAddress() const;

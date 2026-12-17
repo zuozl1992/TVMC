@@ -4,6 +4,8 @@ add_library(iptv_core STATIC
     config/bootstrap.h
     config/bootstrap.cpp
     config/configkeys.h
+    catchup_template.h
+    catchup_template.cpp
     logging/logmanager.h
     logging/logmanager.cpp
     logging/logcategories.h

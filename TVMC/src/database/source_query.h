@@ -75,7 +75,9 @@ inline QString sourceUrlHostOrderTerms(const QString &direction,
         "((%1) NOT GLOB '*[^0-9.]*' "
         "AND length(%1) - length(replace(%1, '.', '')) = 3 AND json_valid(%2))")
         .arg(host, json);
-    QStringList terms{QStringLiteral("CASE WHEN %1 THEN 0 ELSE 1 END").arg(isIpv4)};
+    // A colon in the extracted host can only come from a bracketed address.
+    QStringList terms{QStringLiteral("CASE WHEN %1 THEN 0 WHEN instr(%2, ':') > 0 THEN 1 ELSE 2 END")
+                          .arg(isIpv4, host)};
     for (int octet = 0; octet < 4; ++octet) {
         terms.append(QStringLiteral("CASE WHEN %1 THEN json_extract(%2, '$[%3]') END %4")
                          .arg(isIpv4, json, QString::number(octet), direction));

@@ -7,6 +7,41 @@ import "../IptvComponents"
 Item {
     id: checkTab
 
+    component SourceSwitch: Switch {
+        id: smallSwitch
+        font.pixelSize: 11
+        implicitHeight: 16
+        leftPadding: 0
+        rightPadding: 0
+        spacing: 2
+        indicator: Item {
+            implicitWidth: 18
+            implicitHeight: 10
+            x: smallSwitch.leftPadding
+            y: (smallSwitch.height - height) / 2
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: 18
+                height: 7
+                radius: height / 2
+                color: smallSwitch.checked ? "#7986CB" : "#BDBDBD"
+            }
+
+            Rectangle {
+                width: 10
+                height: 10
+                radius: width / 2
+                y: (parent.height - height) / 2
+                x: smallSwitch.checked ? parent.width - width : 0
+                color: smallSwitch.checked ? "#3F51B5" : "#F5F5F5"
+                border.color: smallSwitch.checked ? "#3F51B5" : "#9E9E9E"
+                border.width: 1
+            }
+        }
+        enabled: backend.checkTotal > 0 && !backend.checking
+    }
+
     function startTestCheck() {
         rbTest.checked = true
         btnStartCheck.clicked()
@@ -95,7 +130,7 @@ Item {
                     height: 28
                     highlighted: cbCheckAddress.currentIndex === index
 
-                    contentItem: Row {
+                    contentItem: RowLayout {
                         spacing: 4
                         Text {
                             text: model.bracket || ""
@@ -110,7 +145,9 @@ Item {
                             color: highlighted ? "#FFFFFF" : "#212121"
                         }
                         Text {
-                            text: " | " + (model.type || "") + " | " + (model.ipPort || "")
+                            Layout.fillWidth: true
+                            text: " | " + model.sourceDetails + " | " + model.ipPort
+                            elide: Text.ElideRight
                             font.pixelSize: 11
                             color: highlighted ? "#FFFFFF" : "#757575"
                         }
@@ -195,7 +232,7 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 2
                         fillMode: Image.PreserveAspectFit
-                        source: "image://frame/"
+                        source: ""
                         cache: false
                         visible: status === Image.Ready
 
@@ -204,9 +241,22 @@ Item {
                             target: backend
                             function onFramePixmapChanged() {
                                 framePreview.source = ""
-                                framePreview.source = "image://frame/" + Date.now()
+                                if (backend.hasCheckFrame)
+                                    framePreview.source = "image://frame/" + Date.now()
                             }
                         }
+                    }
+
+                    Label {
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.margins: 8
+                        visible: text.length > 0
+                        text: backend.catchupPreviewPeriod
+                        color: "white"
+                        font.pixelSize: 11
+                        padding: 4
+                        background: Rectangle { color: "#B0000000"; radius: 2 }
                     }
 
                     Label {
@@ -252,44 +302,19 @@ Item {
 
                     RowLayout {
                         width: parent.width
-                        spacing: 0
+                        spacing: 4
                         Label { text: qsTr("检测地址:"); font.pixelSize: 11 }
                         Item { Layout.fillWidth: true }
-                        Switch {
+                        SourceSwitch {
+                            objectName: "checkCatchupSwitch"
+                            text: qsTr("回看")
+                            checked: backend.checkCatchupEnabled
+                            onToggled: backend.checkCatchupEnabled = checked
+                        }
+                        SourceSwitch {
                             id: swCheckConverted
                             objectName: "checkConvertedSwitch"
                             text: qsTr("代理转换")
-                            font.pixelSize: 11
-                            implicitHeight: 16
-                            leftPadding: 0
-                            rightPadding: 0
-                            spacing: 2
-                            indicator: Item {
-                                implicitWidth: 18
-                                implicitHeight: 10
-                                x: swCheckConverted.leftPadding
-                                y: (swCheckConverted.height - height) / 2
-
-                                Rectangle {
-                                    anchors.centerIn: parent
-                                    width: 18
-                                    height: 7
-                                    radius: height / 2
-                                    color: swCheckConverted.checked ? "#7986CB" : "#BDBDBD"
-                                }
-
-                                Rectangle {
-                                    width: 10
-                                    height: 10
-                                    radius: width / 2
-                                    y: (parent.height - height) / 2
-                                    x: swCheckConverted.checked ? parent.width - width : 0
-                                    color: swCheckConverted.checked ? "#3F51B5" : "#F5F5F5"
-                                    border.color: swCheckConverted.checked ? "#3F51B5" : "#9E9E9E"
-                                    border.width: 1
-                                }
-                            }
-                            enabled: backend.checkTotal > 0 && !backend.checking
                             checked: backend.checkSourceUrlConverted
                             Material.foreground: backend.checkSourceUrlConverted !== backend.dbSourceUrlConverted
                                                  ? "#D32F2F" : Material.primaryTextColor
@@ -441,9 +466,16 @@ Item {
                 }
             }
             IptvSmallButton { text: qsTr("重试"); onClicked: backend.recheck() }
+            IptvSmallButton {
+                objectName: "checkCatchupButton"
+                text: qsTr("回看")
+                enabled: backend.checkCatchupEnabled && backend.catchupTemplate.trim().length > 0 && !backend.checking
+                onClicked: backend.checkCatchup()
+            }
             IptvSmallButton { text: qsTr("删除"); style: "danger"; onClicked: { confirmRemoveDialog.open() } }
             IptvSmallButton {
                 text: qsTr("修改")
+                enabled: !backend.checking
                 onClicked: {
                     //验证分辨率与类型是否匹配
                     var error = backend.validateSourceType(backend.checkSourceType, backend.checkWidth, backend.checkHeight)

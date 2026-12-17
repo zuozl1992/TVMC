@@ -463,6 +463,10 @@ Scan IPTV streaming URLs in batches.
 <context>
     <name>CheckTab</name>
     <message>
+        <source>回看</source>
+        <translation>Catch-up</translation>
+    </message>
+    <message>
         <source>启动检查</source>
         <translation>Start Check</translation>
     </message>
@@ -621,6 +625,22 @@ Scan IPTV streaming URLs in batches.
 </context>
 <context>
     <name>SettingsTab</name>
+    <message>
+        <source>回看模板</source>
+        <translation>Catch-up Template</translation>
+    </message>
+    <message>
+        <source>路径替换</source>
+        <translation>Replace Path</translation>
+    </message>
+    <message>
+        <source>原路径前缀</source>
+        <translation>Original Path Prefix</translation>
+    </message>
+    <message>
+        <source>回看路径前缀</source>
+        <translation>Catch-up Path Prefix</translation>
+    </message>
     <message>
         <source>导出日志</source>
         <translation>Export Logs</translation>
@@ -1015,6 +1035,26 @@ Scan IPTV streaming URLs in batches.
 <context>
     <name>Iptv::Ui::ManagerBackend</name>
     <message>
+        <source>无法保存回看设置。</source>
+        <translation>Unable to save the catch-up setting.</translation>
+    </message>
+    <message>
+        <source>请在软件配置中填写有效的回看模板和路径替换。</source>
+        <translation>Enter a valid catch-up template and path replacement in Settings.</translation>
+    </message>
+    <message>
+        <source>当前源地址与回看模板不匹配。</source>
+        <translation>The catch-up template does not match the current source URL.</translation>
+    </message>
+    <message>
+        <source>回看 %1 至 %2</source>
+        <translation>Catch-up %1 to %2</translation>
+    </message>
+    <message>
+        <source>回看失败：%1</source>
+        <translation>Catch-up failed: %1</translation>
+    </message>
+    <message>
         <source>EPG 尚未加载，请检查 EPG 配置或等待下载完成。</source>
         <translation>EPG is not loaded. Check the EPG settings or wait for the download to finish.</translation>
     </message>
@@ -1354,6 +1394,17 @@ Manage server URLs and export settings.
     <message>
         <source>Failed to load image data</source>
         <translation>Failed to load image data</translation>
+    </message>
+</context>
+<context>
+    <name>Iptv::Ui::CheckListModel</name>
+    <message>
+        <source>支持回看</source>
+        <translation>Catch-up supported</translation>
+    </message>
+    <message>
+        <source>不支持回看</source>
+        <translation>Catch-up unavailable</translation>
     </message>
 </context>
 <context>

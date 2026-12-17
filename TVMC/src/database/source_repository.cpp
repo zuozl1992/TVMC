@@ -97,6 +97,19 @@ bool SourceRepository::setSourceUrlConverted(const QString &sourceUrl, bool conv
     return query.numRowsAffected() == 1;
 }
 
+bool SourceRepository::setCatchupEnabled(int id, bool enabled)
+{
+    QSqlQuery query(*m_db);
+    query.prepare("UPDATE tv_source_info SET catchup_enabled = :enabled WHERE id = :id");
+    query.bindValue(":enabled", enabled);
+    query.bindValue(":id", id);
+    if (!query.exec()) {
+        qWarning() << "Failed to update source catchup marker:" << query.lastError().text();
+        return false;
+    }
+    return query.numRowsAffected() == 1;
+}
+
 bool SourceRepository::upsertSource(const TvSource &source)
 {
     const QString url = persistedUrl(source);
@@ -206,7 +219,8 @@ QJsonArray SourceRepository::getCheckList(bool normalType, int order)
     
     //构建联表查询SQL
     QString sql = "SELECT tsi.id, tsi.tv_id, tsi.ip, tsi.port, tsi.source_url, tsi.width, tsi.height, "
-                  "tsi.fps, tsi.last_check_date, tsi.type, tsi.notes, ti.name, ti.channel_id, tsi.hlg, tsi.source_url_converted "
+                  "tsi.fps, tsi.last_check_date, tsi.type, tsi.notes, ti.name, ti.channel_id, tsi.hlg, "
+                  "tsi.source_url_converted, tsi.catchup_enabled "
                   "FROM tv_source_info tsi "
                   "JOIN tv_info ti ON ti.id = tsi.tv_id ";
     
@@ -225,10 +239,12 @@ QJsonArray SourceRepository::getCheckList(bool normalType, int order)
                "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[2]'), "
                "json_extract('[' || replace(tsi.ip, '.', ',') || ']', '$[3]')";
     } else {
-        //同一频道编号下先比较画质参数，相同时优先已确认的HLG源。
+        //同一频道编号下先比较画质和HLG，再按原始源地址排序。
         sql += "ORDER BY ti.channel_id, (tsi.width * tsi.height) DESC, "
                "tsi.width DESC, tsi.height DESC, tsi.fps DESC, tsi.type DESC, "
-               "(tsi.hlg = 1) DESC, tsi.id";
+               "(tsi.hlg = 1) DESC, "
+            + sourceUrlHostOrderTerms(QStringLiteral("ASC"))
+            + ", tsi.source_url COLLATE NOCASE ASC, tsi.id";
     }
     
     if (!query.exec(withSourceEndpoints(sql))) {
@@ -246,6 +262,7 @@ QJsonArray SourceRepository::getCheckList(bool normalType, int order)
         obj["port"] = query.value(3).toInt();
         obj["source_url"] = url;
         obj["source_url_converted"] = query.value(14).toBool();
+        obj["catchup_enabled"] = query.value(15).toBool();
         obj["width"] = query.value(5).toInt();
         obj["height"] = query.value(6).toInt();
         obj["fps"] = query.value(7).toInt();
@@ -269,7 +286,7 @@ QJsonArray SourceRepository::getTvListByGroup(const QString &group, bool withLog
     QString sql = "SELECT ti.channel_id, ti.name, "
         + sourceUrlHostExpression("tsi") + " AS ip, "
         + sourceUrlPortExpression("tsi") + " AS port, "
-        + "tsi.type, tsi.hlg, tsi.fps, tsi.source_url, tsi.source_url_converted";
+        + "tsi.type, tsi.hlg, tsi.fps, tsi.source_url, tsi.source_url_converted, tsi.catchup_enabled";
     if (withLogo) sql += ", ti.logo_name";
     sql += " FROM tv_info ti "
            "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
@@ -294,13 +311,14 @@ QJsonArray SourceRepository::getTvListByGroup(const QString &group, bool withLog
         obj["port"] = query.value(3).toInt();
         obj["source_url"] = query.value(7).toString();
         obj["source_url_converted"] = query.value(8).toBool();
+        obj["catchup_enabled"] = query.value(9).toBool();
         obj["group"] = group;
         obj["type"] = query.value(4).toInt();
         obj["hlg"] = query.value(5).toInt();
         obj["fps"] = query.value(6).toInt();
         
         if (withLogo) {
-            obj["logo_name"] = query.value(9).toString();
+            obj["logo_name"] = query.value(10).toString();
         }
         
         list.append(obj);

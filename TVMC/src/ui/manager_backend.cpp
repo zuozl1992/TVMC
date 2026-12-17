@@ -31,6 +31,7 @@
 #include <QJsonObject>
 #include <QDebug>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
@@ -168,8 +169,11 @@ void ManagerBackend::initialize(const QString &configPath, const QString &dbPath
             this, &ManagerBackend::onStreamSucceeded);
     connect(m_streamProbe, &Multimedia::StreamProbe::probeFailed,
             this, &ManagerBackend::onStreamFailed);
-    // 结果信号可能在线程尚未退出时到达，结束后再次通知以解除检查状态。
-    connect(m_streamProbe, &QThread::finished, this, &ManagerBackend::checkingChanged);
+    // 同一线程按顺序发出结果和 finished，直到处理结果后才允许下一次检查。
+    connect(m_streamProbe, &QThread::finished, this, [this] {
+        m_checkMode = CheckMode::Idle;
+        emit checkingChanged();
+    });
 
     connect(m_logoFetcher, &Network::LogoFetcher::imageReady,
             this, &ManagerBackend::onLogoReady);
@@ -207,6 +211,14 @@ void ManagerBackend::setHttpUrl(const QString &url) { if (m_config) m_config->se
 QString ManagerBackend::fileUrl() const { return m_config ? m_config->fileUrl() : QString(); }
 void ManagerBackend::setFileUrl(const QString &url) { if (m_config) m_config->setFileUrl(url); }
 QString ManagerBackend::epgUrl() const { return m_config ? m_config->epgUrl() : QString(); }
+QString ManagerBackend::catchupTemplate() const { return m_config ? m_config->catchupTemplate().query : QString(); }
+QString ManagerBackend::catchupPathFrom() const { return m_config ? m_config->catchupTemplate().pathFrom : QString(); }
+QString ManagerBackend::catchupPathTo() const { return m_config ? m_config->catchupTemplate().pathTo : QString(); }
+void ManagerBackend::setCatchupTemplate(const QString &query, const QString &pathFrom, const QString &pathTo)
+{
+    if (m_config)
+        m_config->setCatchupTemplate({query, pathFrom, pathTo});
+}
 bool ManagerBackend::epgDownloading() const { return m_epgDownloading; }
 
 void ManagerBackend::saveEpgUrl(const QString &url)
@@ -284,7 +296,7 @@ void ManagerBackend::setCheckIndex(int index)
     emit checkIndexChanged();
 }
 int ManagerBackend::checkTotal() const { return m_checkList.size(); }
-bool ManagerBackend::isChecking() const { return m_streamProbe && m_streamProbe->isRunning(); }
+bool ManagerBackend::isChecking() const { return m_checkMode != CheckMode::Idle; }
 int ManagerBackend::checkProgress() const { return m_checkProgress; }
 QString ManagerBackend::checkUrl() const { return m_currentCheckUrl; }
 QString ManagerBackend::checkName() const { return m_checkName; }
@@ -331,6 +343,28 @@ void ManagerBackend::setCheckSourceUrlConverted(bool converted)
     emit valuesChangedSignal();
 }
 int ManagerBackend::checkSourceType() const { return m_checkSourceType; }
+bool ManagerBackend::checkCatchupEnabled() const { return m_checkCatchupEnabled; }
+void ManagerBackend::setCheckCatchupEnabled(bool enabled)
+{
+    if (isChecking() || m_checkIndex < 0 || m_checkIndex >= m_checkList.size()
+        || m_checkCatchupEnabled == enabled)
+        return;
+
+    QJsonObject source = m_checkList[m_checkIndex].toObject();
+    if (!m_sourceRepo || !m_sourceRepo->setCatchupEnabled(source.value("id").toInt(-1), enabled)) {
+        emit checkCatchupEnabledChanged();
+        emit streamCheckFailed(tr("无法保存回看设置。"));
+        return;
+    }
+
+    source["catchup_enabled"] = enabled;
+    m_checkList[m_checkIndex] = source;
+    m_checkListModel->updateSource(m_checkIndex, source);
+    m_checkCatchupEnabled = enabled;
+    emit checkCatchupEnabledChanged();
+}
+
+QString ManagerBackend::catchupPreviewPeriod() const { return m_catchupPreviewPeriod; }
 void ManagerBackend::setCheckSourceType(int type) { m_checkSourceType = type; emit checkSourceTypeChanged(); }
 QString ManagerBackend::checkNotes() const { return m_checkNotes; }
 void ManagerBackend::setCheckNotes(const QString &notes)
@@ -351,6 +385,7 @@ bool ManagerBackend::valuesChanged() const {
 CheckListModel* ManagerBackend::checkListModel() const { return m_checkListModel; }
 QPixmap ManagerBackend::logoPixmap() const { return m_logoPixmap; }
 QPixmap ManagerBackend::framePixmap() const { return m_framePixmap; }
+bool ManagerBackend::hasCheckFrame() const { return !m_framePixmap.isNull(); }
 int ManagerBackend::exportProgress() const { return m_exportProgress; }
 bool ManagerBackend::isExporting() const { return m_exporting; }
 
@@ -504,6 +539,7 @@ QVariantMap ManagerBackend::exportLogs(const QString &directory)
 void ManagerBackend::exportM3u(const QString &filePath)
 {
     Export::ExportOptions opts;
+    opts.catchup = m_config->catchupTemplate();
     opts.urlPrefix = m_config->httpUrl();
     opts.urlType = "udp";
     opts.fccUrl = m_config->fccUrl();
@@ -628,6 +664,7 @@ void ManagerBackend::startCheck(bool normalType, bool orderByIp)
 
 void ManagerBackend::loadCheckSource()
 {
+    clearCatchupPreview();
     const QJsonObject source = m_checkIndex >= 0 && m_checkIndex < m_checkList.size()
         ? m_checkList[m_checkIndex].toObject() : QJsonObject();
     m_dbWidth = m_checkWidth = source.value("width").toInt();
@@ -635,6 +672,7 @@ void ManagerBackend::loadCheckSource()
     m_dbFps = m_checkFps = source.value("fps").toInt();
     m_dbHlg = m_checkHlg = source.value("hlg").toInt(-1);
     m_dbSourceUrlConverted = m_checkSourceUrlConverted = source.value("source_url_converted").toBool();
+    m_checkCatchupEnabled = source.value("catchup_enabled").toBool();
     m_checkName = source.value("name").toString();
     m_checkNotes = source.value("notes").toString();
     m_checkSourceType = source.value("type").toInt();
@@ -649,6 +687,7 @@ void ManagerBackend::loadCheckSource()
     emit checkFpsChanged();
     emit checkHlgChanged();
     emit checkSourceUrlConvertedChanged();
+    emit checkCatchupEnabledChanged();
     emit checkNameChanged();
     emit checkNotesChanged();
     emit checkSourceTypeChanged();
@@ -658,13 +697,20 @@ void ManagerBackend::loadCheckSource()
 
 void ManagerBackend::startCurrentCheck()
 {
+    clearCatchupPreview();
     if (!buildCheckUrl()) {
         if (!m_checkUrlError.isEmpty()) emit streamCheckFailed(m_checkUrlError);
         return;
     }
+    startStreamCheck(m_currentCheckUrl, CheckMode::Live);
+}
+
+void ManagerBackend::startStreamCheck(const QString &url, CheckMode mode)
+{
+    m_checkMode = mode;
     m_checkProgress = 0;
     emit checkProgressChanged();
-    m_checkService->startCheck(m_checkList[m_checkIndex].toObject(), m_currentCheckUrl);
+    m_checkService->startCheck(m_checkList[m_checkIndex].toObject(), url);
     emit checkingChanged();
 }
 
@@ -689,9 +735,43 @@ void ManagerBackend::recheck()
     startCurrentCheck();
 }
 
+void ManagerBackend::checkCatchup()
+{
+    if (isChecking() || !m_config || !m_checkCatchupEnabled
+        || m_checkIndex < 0 || m_checkIndex >= m_checkList.size())
+        return;
+
+    const auto rule = m_config->catchupTemplate();
+    if (!rule.isValid()) {
+        emit streamCheckFailed(tr("请在软件配置中填写有效的回看模板和路径替换。"));
+        return;
+    }
+
+    const QDateTime now = QDateTime::currentDateTime();
+    const QDateTime start = now.addSecs(-3600);
+    const QDateTime end = now.addSecs(-1800);
+    const QString source = m_checkList[m_checkIndex].toObject().value("source_url").toString();
+    const QString rewritten = rule.rewriteSourceUrl(source);
+    QString error;
+    const QString url = rewritten.isEmpty() ? QString()
+        : Logic::CheckService::buildUrl(rewritten, m_checkSourceUrlConverted, m_config->httpUrl(),
+                                       false, {}, &error);
+    const QString request = Core::CatchupTemplate::appendQuery(url, rule.renderQuery(start, end));
+    if (request.isEmpty()) {
+        emit streamCheckFailed(error.isEmpty() ? tr("当前源地址与回看模板不匹配。") : error);
+        return;
+    }
+
+    setCheckFrame({});
+    m_catchupPreviewPeriod = tr("回看 %1 至 %2").arg(start.toString("MM-dd HH:mm:ss"),
+                                                   end.toString("MM-dd HH:mm:ss"));
+    emit catchupPreviewPeriodChanged();
+    startStreamCheck(request, CheckMode::Catchup);
+}
+
 bool ManagerBackend::submitCheck()
 {
-    if (m_checkIndex < 0 || m_checkIndex >= m_checkList.size()) {
+    if (isChecking() || m_checkIndex < 0 || m_checkIndex >= m_checkList.size()) {
         qWarning() << "submitCheck: invalid index" << m_checkIndex;
         return false;
     }
@@ -962,6 +1042,7 @@ void ManagerBackend::resetConfig()
         m_config->setHttpUrl("http://192.168.1.1:12345");
         m_config->setFileUrl("http://192.168.1.1:54321");
         m_config->setEpgUrl("");
+        m_config->setCatchupTemplate({});
         m_config->setGroupAddress("239.49.{0#1#2}");
         m_config->setGroupPort("6000#8000#8008");
         m_config->setAddTestEnabled(false);
@@ -1088,6 +1169,14 @@ void ManagerBackend::onStreamProgress(int percent)
 
 void ManagerBackend::onStreamSucceeded(const Iptv::Multimedia::StreamInfo &info, const QJsonObject &original)
 {
+    if (info.frameData && info.width > 0 && info.height > 0) {
+        const QImage image(info.frameData, info.width, info.height, info.width * 4, QImage::Format_ARGB32);
+        setCheckFrame(QPixmap::fromImage(image.copy()));
+    }
+    delete[] info.frameData;
+    if (m_checkMode == CheckMode::Catchup)
+        return;
+
     m_checkWidth = info.width;
     m_checkHeight = info.height;
     m_checkFps = info.fps;
@@ -1106,17 +1195,6 @@ void ManagerBackend::onStreamSucceeded(const Iptv::Multimedia::StreamInfo &info,
     emit checkNotesChanged();
     emit checkProgressChanged();
     emit valuesChangedSignal();
-
-    //处理视频帧数据
-    if (info.frameData && info.width > 0 && info.height > 0) {
-        //将BGRA数据转换为QImage
-        QImage image(info.frameData, info.width, info.height, info.width * 4, QImage::Format_ARGB32);
-        m_framePixmap = QPixmap::fromImage(image.copy()); //copy()确保数据所有权
-        if (m_frameImageProvider) {
-            m_frameImageProvider->setFramePixmap(m_framePixmap);
-        }
-        emit framePixmapChanged();
-    }
 
     //获取台标 - 使用数据库中的logo_name字段
     QString name = original.value("name").toString();
@@ -1156,13 +1234,33 @@ void ManagerBackend::onStreamSucceeded(const Iptv::Multimedia::StreamInfo &info,
         emit logoPixmapChanged();
     }
 
-    emit checkingChanged();
 }
 
 void ManagerBackend::onStreamFailed(const QString &error)
 {
-    emit streamCheckFailed(error);
-    emit checkingChanged();
+    if (m_checkMode == CheckMode::Catchup) {
+        clearCatchupPreview();
+        emit streamCheckFailed(tr("回看失败：%1").arg(error));
+    } else {
+        emit streamCheckFailed(error);
+    }
+}
+
+void ManagerBackend::setCheckFrame(const QPixmap &frame)
+{
+    m_framePixmap = frame;
+    if (m_frameImageProvider)
+        m_frameImageProvider->setFramePixmap(frame);
+    emit framePixmapChanged();
+}
+
+void ManagerBackend::clearCatchupPreview()
+{
+    if (m_catchupPreviewPeriod.isEmpty())
+        return;
+    m_catchupPreviewPeriod.clear();
+    emit catchupPreviewPeriodChanged();
+    setCheckFrame({});
 }
 
 void ManagerBackend::onLogoReady(const QPixmap &pixmap)

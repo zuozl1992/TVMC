@@ -201,6 +201,46 @@ Item {
                                 onClicked: backend.saveEpgUrl(epgUrlField.text)
                             }
                         }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Label { text: qsTr("回看模板"); font.pixelSize: 11; Layout.preferredWidth: Math.max(70, implicitWidth) }
+                            TextField {
+                                objectName: "catchupTemplateField"
+                                Layout.fillWidth: true
+                                font.pixelSize: 11
+                                implicitHeight: 24
+                                topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4
+                                text: backend.catchupTemplate
+                                placeholderText: "?playseek=${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}"
+                                onTextEdited: backend.setCatchupTemplate(text, backend.catchupPathFrom, backend.catchupPathTo)
+                            }
+                            Label { text: qsTr("路径替换"); font.pixelSize: 11 }
+                            TextField {
+                                objectName: "catchupPathFromField"
+                                Layout.preferredWidth: 74
+                                font.pixelSize: 11
+                                implicitHeight: 24
+                                topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4
+                                text: backend.catchupPathFrom
+                                placeholderText: "/PLTV/"
+                                Accessible.name: qsTr("原路径前缀")
+                                onTextEdited: backend.setCatchupTemplate(backend.catchupTemplate, text, backend.catchupPathTo)
+                            }
+                            Label { text: "→"; font.pixelSize: 11 }
+                            TextField {
+                                objectName: "catchupPathToField"
+                                Layout.preferredWidth: 74
+                                font.pixelSize: 11
+                                implicitHeight: 24
+                                topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4
+                                text: backend.catchupPathTo
+                                placeholderText: "/TVOD/"
+                                Accessible.name: qsTr("回看路径前缀")
+                                onTextEdited: backend.setCatchupTemplate(backend.catchupTemplate, backend.catchupPathFrom, text)
+                            }
+                        }
                     }
                 }
 

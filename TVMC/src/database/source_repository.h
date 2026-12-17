@@ -26,6 +26,7 @@ public:
 
     /** 更新代理转换标记，不改动频道源的其他字段。 */
     bool setSourceUrlConverted(const QString &sourceUrl, bool converted);
+    bool setCatchupEnabled(int id, bool enabled);
 
     /** @brief 插入或更新信号源（按完整URL去重；兼容旧调用方传入IP/端口） */
     bool upsertSource(const TvSource &source);
@@ -56,7 +57,7 @@ public:
 
     /** @brief 获取检测列表
      *  @param normalType true=正常源，false=异常源
-     *  @param order      排序方式（0=按IP，1=按频道编号、画质和HLG） */
+     *  @param order      排序方式（0=按IP，1=按频道编号、画质、HLG和源地址） */
     QJsonArray getCheckList(bool normalType, int order);
 
     /** @brief 按分组获取频道列表

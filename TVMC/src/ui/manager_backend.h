@@ -58,6 +58,9 @@ class ManagerBackend : public QObject
     Q_PROPERTY(QString httpUrl READ httpUrl WRITE setHttpUrl NOTIFY configChanged)
     Q_PROPERTY(QString fileUrl READ fileUrl WRITE setFileUrl NOTIFY configChanged)
     Q_PROPERTY(QString epgUrl READ epgUrl NOTIFY epgUrlChanged)
+    Q_PROPERTY(QString catchupTemplate READ catchupTemplate NOTIFY configChanged)
+    Q_PROPERTY(QString catchupPathFrom READ catchupPathFrom NOTIFY configChanged)
+    Q_PROPERTY(QString catchupPathTo READ catchupPathTo NOTIFY configChanged)
     Q_PROPERTY(bool epgDownloading READ epgDownloading NOTIFY epgDownloadingChanged)
     Q_PROPERTY(QString groupAddress READ groupAddress WRITE setGroupAddress NOTIFY configChanged)
     Q_PROPERTY(QString groupPort READ groupPort WRITE setGroupPort NOTIFY configChanged)
@@ -90,6 +93,8 @@ class ManagerBackend : public QObject
     Q_PROPERTY(int checkFps READ checkFps NOTIFY checkFpsChanged)
     Q_PROPERTY(int checkHlg READ checkHlg WRITE setCheckHlg NOTIFY checkHlgChanged)
     Q_PROPERTY(bool checkSourceUrlConverted READ checkSourceUrlConverted WRITE setCheckSourceUrlConverted NOTIFY checkSourceUrlConvertedChanged)
+    Q_PROPERTY(bool checkCatchupEnabled READ checkCatchupEnabled WRITE setCheckCatchupEnabled NOTIFY checkCatchupEnabledChanged)
+    Q_PROPERTY(QString catchupPreviewPeriod READ catchupPreviewPeriod NOTIFY catchupPreviewPeriodChanged)
     Q_PROPERTY(int checkSourceType READ checkSourceType WRITE setCheckSourceType NOTIFY checkSourceTypeChanged)
     Q_PROPERTY(QString checkNotes READ checkNotes WRITE setCheckNotes NOTIFY checkNotesChanged)
     Q_PROPERTY(int dbWidth READ dbWidth NOTIFY dbWidthChanged)
@@ -101,6 +106,7 @@ class ManagerBackend : public QObject
     Q_PROPERTY(CheckListModel* checkListModel READ checkListModel CONSTANT)
     Q_PROPERTY(QPixmap logoPixmap READ logoPixmap NOTIFY logoPixmapChanged)
     Q_PROPERTY(QPixmap framePixmap READ framePixmap NOTIFY framePixmapChanged)
+    Q_PROPERTY(bool hasCheckFrame READ hasCheckFrame NOTIFY framePixmapChanged)
 
     //导出状态
     Q_PROPERTY(int exportProgress READ exportProgress NOTIFY exportProgressChanged)
@@ -116,6 +122,10 @@ public:
     QString fileUrl() const;
     void setFileUrl(const QString &url);
     QString epgUrl() const;
+    QString catchupTemplate() const;
+    QString catchupPathFrom() const;
+    QString catchupPathTo() const;
+    Q_INVOKABLE void setCatchupTemplate(const QString &query, const QString &pathFrom, const QString &pathTo);
     bool epgDownloading() const;
     Q_INVOKABLE void saveEpgUrl(const QString &url);
     QString groupAddress() const;
@@ -160,6 +170,9 @@ public:
     void setCheckHlg(int hlg);
     bool checkSourceUrlConverted() const;
     void setCheckSourceUrlConverted(bool converted);
+    bool checkCatchupEnabled() const;
+    void setCheckCatchupEnabled(bool enabled);
+    QString catchupPreviewPeriod() const;
     int checkSourceType() const;
     void setCheckSourceType(int type);
     QString checkNotes() const;
@@ -173,6 +186,7 @@ public:
     CheckListModel* checkListModel() const;
     QPixmap logoPixmap() const;
     QPixmap framePixmap() const;
+    bool hasCheckFrame() const;
     int exportProgress() const;
     bool isExporting() const;
 
@@ -193,6 +207,7 @@ public:
     Q_INVOKABLE void nextCheck();
     Q_INVOKABLE void prevCheck();
     Q_INVOKABLE void recheck();
+    Q_INVOKABLE void checkCatchup();
     Q_INVOKABLE bool submitCheck();
     Q_INVOKABLE void removeCheck();
 
@@ -244,6 +259,8 @@ signals:
     void checkFpsChanged();
     void checkHlgChanged();
     void checkSourceUrlConvertedChanged();
+    void checkCatchupEnabledChanged();
+    void catchupPreviewPeriodChanged();
     void checkSourceTypeChanged();
     void checkNotesChanged();
     void dbWidthChanged();
@@ -276,9 +293,14 @@ private slots:
     void onExportFinished();
 
 private:
+    enum class CheckMode { Idle, Live, Catchup };
+
     bool buildCheckUrl();
     void loadCheckSource();
     void startCurrentCheck();
+    void startStreamCheck(const QString &url, CheckMode mode);
+    void setCheckFrame(const QPixmap &frame);
+    void clearCatchupPreview();
 
     //服务组件
     Iptv::Core::AppConfig *m_config = nullptr;
@@ -309,6 +331,9 @@ private:
     QString m_checkUrlError;
     bool m_checkSourceUrlConverted = false;
     bool m_dbSourceUrlConverted = false;
+    bool m_checkCatchupEnabled = false;
+    CheckMode m_checkMode = CheckMode::Idle;
+    QString m_catchupPreviewPeriod;
 
     //检测输入
     QString m_checkName;

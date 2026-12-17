@@ -40,12 +40,21 @@ QVariant CheckListModel::data(const QModelIndex &index, int role) const
         return type;
     case IpPortRole:
         return address;
-    case FullTextRole:
+    case SourceDetailsRole:
+    case FullTextRole: {
+        const int fps = obj.value("fps").toInt();
+        const QString frameRate = fps > 0 ? QString::number(fps) : QStringLiteral("—");
+        const QString catchupStatus = obj.value("catchup_enabled").toBool()
+            ? tr("支持回看") : tr("不支持回看");
+        const QString details = QStringLiteral("%1 | %2 fps | %3").arg(type, frameRate, catchupStatus);
+        if (role == SourceDetailsRole)
+            return details;
+
         return QString("[%1] %2 | %3 | %4")
             .arg(index.row() + 1, 3, 10, QChar(' '))
             .arg(name, -15)
-            .arg(type, -4)
-            .arg(address);
+            .arg(details, address);
+    }
     }
 
     return {};
@@ -58,7 +67,8 @@ QHash<int, QByteArray> CheckListModel::roleNames() const
         { NameRole, "name" },
         { TypeRole, "type" },
         { IpPortRole, "ipPort" },
-        { FullTextRole, "fullText" }
+        { FullTextRole, "fullText" },
+        { SourceDetailsRole, "sourceDetails" }
     };
 }
 

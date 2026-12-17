@@ -10,6 +10,9 @@ constexpr const char* FILE_URL = "set/file_url";
 constexpr const char* FCC_URL = "set/fcc_url";
 constexpr const char* FCC_USE = "set/fcc_use";
 constexpr const char* EPG_URL = "set/epg_url";
+constexpr const char* CATCHUP_TEMPLATE = "set/catchup_template";
+constexpr const char* CATCHUP_PATH_FROM = "set/catchup_path_from";
+constexpr const char* CATCHUP_PATH_TO = "set/catchup_path_to";
 
 // ==================== Manager: 组播/扫描设置 ====================
 constexpr const char* GROUP_URL = "set/group_url";

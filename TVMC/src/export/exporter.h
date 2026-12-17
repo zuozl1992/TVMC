@@ -3,6 +3,7 @@
 #include <QString>
 #include <QStringList>
 #include <QJsonObject>
+#include "catchup_template.h"
 
 namespace Iptv::Export {
 
@@ -20,10 +21,11 @@ struct ExportOptions {
     bool mergeChannels = false; ///< 是否合并相同频道
     QString logoBaseUrl;        ///< 台标图片基础URL
     QStringList groups;         ///< 选中的频道分组列表
+    Core::CatchupTemplate catchup;
 };
 
 /** @brief 普通源保留完整地址，组播源使用代理配置生成播放地址。 */
-inline QString playlistSourceUrl(const QJsonObject &source, const ExportOptions &opts)
+inline QString playlistSourceUrl(const QJsonObject &source, const ExportOptions &opts, bool includeFcc = true)
 {
     const QString sourceUrl = source.value("source_url").toString();
     const bool proxySource = source.value("source_url_converted").toBool();
@@ -45,7 +47,7 @@ inline QString playlistSourceUrl(const QJsonObject &source, const ExportOptions 
     QString prefix = opts.urlPrefix;
     while (prefix.endsWith('/')) prefix.chop(1);
     QString url = prefix + '/' + protocol + '/' + endpoint;
-    if (opts.fccEnabled && !opts.fccUrl.isEmpty()) {
+    if (includeFcc && opts.fccEnabled && !opts.fccUrl.isEmpty()) {
         url += (url.contains('?') ? "&fcc=" : "?fcc=") + opts.fccUrl;
     }
     return url;

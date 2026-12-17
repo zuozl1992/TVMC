@@ -33,7 +33,7 @@ public:
 
     /** @brief 加载检测列表
      *  @param normalType true=正常源，false=异常源（type=0）
-     *  @param order      排序方式（0=按IP，1=按分辨率）
+     *  @param order      排序方式（0=按IP，1=按频道编号、画质、HLG和源地址）
      *  @return 检测项JSON数组 */
     QJsonArray loadCheckList(bool normalType, int order);
 

@@ -15,6 +15,7 @@
 #include <QSettings>
 #include <QDesktopServices>
 #include <QSqlQuery>
+#include <QDateTime>
 #include <memory>
 
 #include "core/config/appconfig.h"
@@ -695,6 +696,106 @@ private slots:
         QVERIFY(remaining.next());
         QCOMPARE(remaining.value(0).toString(), otherUrl);
         QVERIFY(!remaining.next());
+    }
+
+    void catchupPreviewPreservesLiveFields()
+    {
+        QFile video(QFINDTESTDATA("fixtures/channel_check.ts"));
+        QVERIFY(video.open(QIODevice::ReadOnly));
+        const QByteArray bytes = video.readAll();
+        const QString base = QStringLiteral("http://127.0.0.1:%1").arg(m_updateFixture->server.serverPort());
+        const QString path = "/PLTV/3/224/3221225530/index.m3u8?token=a%2Bb";
+        m_updateFixture->routes[path] = {bytes};
+        const QString format = "yyyyMMddHHmmss";
+        const QString query = "?playseek=${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}";
+        const QString importPath = m_temp->filePath("catchup.mc");
+        QFile imported(importPath);
+        QVERIFY(imported.open(QIODevice::WriteOnly));
+        imported.write((QStringLiteral("待整理 TS 1920x1080(25),") + base + path + '\n').toUtf8());
+        imported.close();
+        QCOMPARE(m_backend->runImport(importPath), 1);
+
+        QSqlQuery source;
+        QVERIFY(source.exec("UPDATE tv_source_info SET type = 1"));
+
+        QObject *toggle = m_root->findChild<QObject *>("checkCatchupSwitch");
+        QObject *button = m_root->findChild<QObject *>("checkCatchupButton");
+        QObject *field = m_root->findChild<QObject *>("catchupTemplateField");
+        QObject *combo = qmlObject(m_root, "cbCheckAddress");
+        QVERIFY(toggle && button && field && combo);
+        QSignalSpy failed(m_backend.get(), &Iptv::Ui::ManagerBackend::streamCheckFailed);
+        m_backend->startCheck(true, true);
+        QTRY_VERIFY_WITH_TIMEOUT(!m_backend->isChecking(), 10000);
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(!toggle->property("checked").toBool());
+        QVERIFY(combo->property("currentText").toString()
+                    .contains(QStringLiteral("SD | 25 fps | 不支持回看 |")));
+        QVERIFY(QMetaObject::invokeMethod(toggle, "toggle"));
+        // The user interaction emits toggled, while a programmatic toggle does not.
+        QVERIFY(QMetaObject::invokeMethod(toggle, "toggled"));
+        QVERIFY(m_backend->checkCatchupEnabled());
+        QVERIFY(combo->property("currentText").toString()
+                    .contains(QStringLiteral("SD | 25 fps | 支持回看 |")));
+        QObject *tabs = qmlObject(m_root, "tabBar");
+        QVERIFY(tabs);
+        tabs->setProperty("currentIndex", 2);
+        QObject *popup = combo->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+        QQmlExpression popupRow(qmlContext(combo), combo,
+                                "popup.contentItem.itemAtIndex(0)?.contentItem.children[2].text");
+        QTRY_VERIFY(popupRow.evaluate().toString().contains(QStringLiteral("SD | 25 fps | 支持回看 |")));
+        QVERIFY(!popupRow.hasError());
+        QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+        QVERIFY(!button->property("enabled").toBool());
+
+        m_backend->setCatchupTemplate(query, "/PLTV/", "/TVOD/");
+        QCOMPARE(field->property("text").toString(), query);
+        QCOMPARE(QSettings(m_temp->filePath("config.ini"), QSettings::IniFormat)
+                     .value("set/catchup_template").toString(), query);
+        QVERIFY(button->property("enabled").toBool());
+        m_backend->setCheckHlg(1);
+        m_backend->setCheckSourceType(2);
+        m_backend->setCheckNotes("edited live notes");
+        const auto now = QDateTime::currentDateTime();
+        const QString catchupPrefix = "/TVOD/3/224/3221225530/index.m3u8?token=a%2Bb&playseek=";
+        for (int offset = 0; offset <= 5; ++offset) {
+            const auto time = now.addSecs(offset);
+            const QString request = catchupPrefix + time.addSecs(-3600).toString(format)
+                + '-' + time.addSecs(-1800).toString(format);
+            m_updateFixture->routes[request] = {bytes};
+        }
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QVERIFY(m_backend->isChecking());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_backend->isChecking(), 10000);
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(m_updateFixture->requests.last().startsWith(catchupPrefix));
+        QVERIFY(m_backend->hasCheckFrame());
+        QVERIFY(!m_backend->catchupPreviewPeriod().isEmpty());
+        QCOMPARE(m_backend->checkUrl(), base + path);
+        QCOMPARE(m_backend->checkHlg(), 1);
+        QCOMPARE(m_backend->checkSourceType(), 2);
+        QCOMPARE(m_backend->checkNotes(), QStringLiteral("edited live notes"));
+        QVERIFY(source.exec("SELECT catchup_enabled FROM tv_source_info"));
+        QVERIFY(source.next());
+        QCOMPARE(source.value(0).toInt(), 1);
+        source.finish();
+
+        m_backend->setSelectedGroups({QStringLiteral("临时")});
+        const QString playlist = m_temp->filePath("catchup.m3u");
+        m_backend->exportM3u(playlist);
+        QFile exported(playlist);
+        QVERIFY(exported.open(QIODevice::ReadOnly));
+        const QString m3u = QString::fromUtf8(exported.readAll());
+        QVERIFY2(m3u.contains("catchup=\"default\" catchup-source=\"" + base + catchupPrefix
+                              + query.mid(QStringLiteral("?playseek=").size()) + '"'), qPrintable(m3u));
+        QVERIFY(m3u.contains('\n' + base + path + '\n'));
+
+        m_backend->recheck();
+        QVERIFY(m_backend->catchupPreviewPeriod().isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_backend->isChecking(), 10000);
+        QVERIFY(toggle->property("checked").toBool());
+        QCOMPARE(m_updateFixture->requests.last(), path);
     }
 
     void multicastScanWarning()

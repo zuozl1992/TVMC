@@ -9,6 +9,30 @@
 
 namespace Iptv::Export {
 
+namespace {
+void writeCatchupAttributes(QTextStream &stream, QJsonObject source, const QString &liveUrl,
+                            const ExportOptions &opts)
+{
+    const auto &rule = opts.catchup;
+    if (!source.value("catchup_enabled").toBool() || !rule.isValid())
+        return;
+
+    const QString rewritten = rule.rewriteSourceUrl(source.value("source_url").toString());
+    if (rewritten.isEmpty())
+        return;
+    source["source_url"] = rewritten;
+    const QString base = playlistSourceUrl(source, opts, false);
+    const QString fullTemplate = Core::CatchupTemplate::appendQuery(base, rule.query);
+    if (fullTemplate.isEmpty())
+        return;
+
+    if (base == liveUrl && fullTemplate == liveUrl + rule.query)
+        stream << " catchup=\"append\" catchup-source=\"" << rule.query << '"';
+    else
+        stream << " catchup=\"default\" catchup-source=\"" << fullTemplate << '"';
+}
+}
+
 bool M3uExporter::exportToFile(const QString &path, const QJsonArray &channelList,
                                const ExportOptions &opts)
 {
@@ -63,6 +87,7 @@ bool M3uExporter::exportToFile(const QString &path, const QJsonArray &channelLis
         
         //写入EXTINF标签
         stream << "#EXTINF:-1 tvg-id=\"" << channelId << "\" tvg-name=\"" << name << "\"";
+        writeCatchupAttributes(stream, ch, url, opts);
         
         //可选添加台标URL
         if (opts.addLogo && !logoName.isEmpty() && !opts.logoBaseUrl.isEmpty()) {
@@ -136,6 +161,7 @@ bool M3uExporter::exportToDirectory(const QString &dirPath, const QJsonArray &ch
             const QString url = playlistSourceUrl(ch, opts);
             
             stream << "#EXTINF:-1 tvg-id=\"" << chId << "\" tvg-name=\"" << chName << "\"";
+            writeCatchupAttributes(stream, ch, url, opts);
             
             if (opts.addLogo && !logoName.isEmpty() && !opts.logoBaseUrl.isEmpty()) {
                 QString logoUrl = opts.logoBaseUrl.endsWith("/") ? opts.logoBaseUrl + logoName : opts.logoBaseUrl + "/" + logoName;

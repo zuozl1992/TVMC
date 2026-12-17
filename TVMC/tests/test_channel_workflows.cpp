@@ -714,6 +714,52 @@ private slots:
         QCOMPARE(model.data(hlgIndex, CheckListModel::TypeRole).toString(), QStringLiteral("4K"));
     }
 
+    void checkListSortsMixedSourceAddressesAfterChannelAndQuality()
+    {
+        Iptv::Database::TvSource source;
+        source.tvId = m_service->getOrCreateChannel(QStringLiteral("Mixed addresses"));
+        QVERIFY(source.tvId >= 0);
+        QVERIFY(m_channelRepo->updateField(source.tvId, "channelId", "10"));
+        source.width = 3840;
+        source.height = 2160;
+        source.fps = 50;
+        source.type = 3;
+        source.hlg = 0;
+
+        const QStringList urls{
+            "http://z-origin.example/live",
+            "https://10.0.0.10/live",
+            "https://A-origin.example/z",
+            "udp://10.0.0.2:8000",
+            "https://a-origin.example/a",
+            "https://[2001:db8::1]/live",
+            "https://hlg.example/live",
+            "http://1.0.0.1/live",
+            "http://1.0.0.2/live"
+        };
+        for (int i = 0; i < urls.size(); ++i) {
+            source.sourceUrl = urls.at(i);
+            source.sourceUrlConverted = (i == 3);
+            source.hlg = (i == 6) ? 1 : 0;
+            if (i == 7)
+                source.fps = 25;
+            if (i == 8) {
+                source.fps = 50;
+                source.tvId = m_service->getOrCreateChannel(QStringLiteral("Later channel"));
+                QVERIFY(source.tvId >= 0);
+                QVERIFY(m_channelRepo->updateField(source.tvId, "channelId", "11"));
+            }
+            QVERIFY(m_sourceRepo->insertSource(source));
+        }
+
+        QStringList orderedUrls;
+        for (const auto &row : m_sourceRepo->getCheckList(true, 1))
+            orderedUrls.append(row.toObject().value("source_url").toString());
+        const QStringList expected{urls[6], urls[3], urls[1], urls[5], urls[4],
+                                   urls[2], urls[0], urls[7], urls[8]};
+        QCOMPARE(orderedUrls, expected);
+    }
+
     void playlistExportsUseSelectedQualitiesBeforeMerging()
     {
         const int tvId = m_service->getOrCreateChannel("Quality test");

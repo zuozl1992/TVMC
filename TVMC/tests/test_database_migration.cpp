@@ -70,7 +70,7 @@ private slots:
     {
         DatabaseManager manager(path());
         QVERIFY(manager.open());
-        QCOMPARE(SchemaManager::currentVersion(*manager.database()), 4);
+        QCOMPARE(SchemaManager::currentVersion(*manager.database()), 5);
         QSqlQuery query(*manager.database());
         QVERIFY(query.exec("SELECT COUNT(*) FROM source_type"));
         QVERIFY(query.next());
@@ -92,6 +92,7 @@ private slots:
         QVERIFY(insertUrl("udp://239.1.1.1:8001"));
         QVERIFY(!insertUrl("udp://239.1.1.1:8000"));
         QVERIFY(!query.exec("UPDATE tv_source_info SET source_url_converted = 2"));
+        QVERIFY(!query.exec("UPDATE tv_source_info SET catchup_enabled = 2"));
         QVERIFY(query.exec("DELETE FROM tv_info WHERE id = 1"));
         QVERIFY(query.exec("SELECT COUNT(*) FROM tv_source_info"));
         QVERIFY(query.next());
@@ -112,11 +113,12 @@ private slots:
         m_fixture.close();
         DatabaseManager manager(path());
         QVERIFY(manager.open());
-        QCOMPARE(SchemaManager::currentVersion(*manager.database()), 4);
+        QCOMPARE(SchemaManager::currentVersion(*manager.database()), 5);
         {
             QSqlQuery query(*manager.database());
             QVERIFY(query.exec("SELECT s.id, s.tv_id, s.width, s.height, s.fps, "
-                               "s.last_check_date, s.type, s.notes, s.hlg, s.source_url, s.source_url_converted, t.name "
+                               "s.last_check_date, s.type, s.notes, s.hlg, s.source_url, "
+                               "s.source_url_converted, t.name, s.catchup_enabled "
                                "FROM tv_source_info s JOIN tv_info t ON t.id = s.tv_id"));
             QVERIFY(query.next());
             QCOMPARE(query.value(0).toInt(), 42);
@@ -131,6 +133,7 @@ private slots:
             QCOMPARE(query.value(9).toString(), "udp://239.49.0.207:8000");
             QCOMPARE(query.value(10).toInt(), 1);
             QCOMPARE(query.value(11).toString(), QStringLiteral("历史频道"));
+            QCOMPARE(query.value(12).toInt(), 0);
             QVERIFY(!query.next());
             QVERIFY(!manager.database()->record("tv_source_info").contains("ip"));
             QVERIFY(!manager.database()->record("tv_source_info").contains("port"));
@@ -262,7 +265,7 @@ private slots:
         QVERIFY(QFile::setPermissions(path(), QFile::ReadOwner | QFile::WriteOwner));
         DatabaseManager manager(path());
         QVERIFY(manager.open());
-        QCOMPARE(SchemaManager::currentVersion(*manager.database()), 4);
+        QCOMPARE(SchemaManager::currentVersion(*manager.database()), 5);
         QVERIFY(!manager.database()->record("tv_source_info").contains("ip"));
         QVERIFY(!manager.database()->record("tv_source_info").contains("port"));
         QSqlQuery query(*manager.database());
