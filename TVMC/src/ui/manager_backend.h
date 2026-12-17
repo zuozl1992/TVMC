@@ -197,6 +197,7 @@ public:
     Q_INVOKABLE void removeCheck();
 
     //频道编辑
+    Q_INVOKABLE QString matchAllChannelsToEpg();
     Q_INVOKABLE bool updateChannel(int id, const QString &field, const QString &value);
 
     //频道检查

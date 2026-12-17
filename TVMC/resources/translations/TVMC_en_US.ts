@@ -416,6 +416,10 @@ Scan IPTV streaming URLs in batches.
 <context>
     <name>EditTab</name>
     <message>
+        <source>匹配EPG</source>
+        <translation>Match EPG</translation>
+    </message>
+    <message>
         <source>频道ID</source>
         <translation>Channel ID</translation>
     </message>
@@ -1010,6 +1014,18 @@ Scan IPTV streaming URLs in batches.
 </context>
 <context>
     <name>Iptv::Ui::ManagerBackend</name>
+    <message>
+        <source>EPG 尚未加载，请检查 EPG 配置或等待下载完成。</source>
+        <translation>EPG is not loaded. Check the EPG settings or wait for the download to finish.</translation>
+    </message>
+    <message>
+        <source>EPG 匹配失败，未保存更改。</source>
+        <translation>EPG matching failed. No changes were saved.</translation>
+    </message>
+    <message>
+        <source>共 %1 个频道，匹配 %2 个，更新 %3 个。</source>
+        <translation>Channels: %1. Matched: %2. Updated: %3.</translation>
+    </message>
     <message>
         <source>EPG 配置尚未初始化。</source>
         <translation>EPG settings have not been initialized.</translation>

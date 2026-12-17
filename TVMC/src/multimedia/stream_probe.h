@@ -19,7 +19,7 @@ public:
     explicit StreamProbe(QObject *parent = nullptr);
     ~StreamProbe() override;
 
-    /** 整次频道检查的最大耗时（包含重试），默认 30 秒；运行中不能修改。 */
+    /** 整次频道检查的最大耗时（包含重试），默认 90 秒；运行中不能修改。 */
     void setTimeout(int ms);
 
     /** @brief 开始探测指定URL的流信息
@@ -47,7 +47,7 @@ protected:
 private:
     QString m_url;              ///< 待探测的流媒体URL
     QJsonObject m_sourceInfo;   ///< 原始信号源信息
-    int m_timeoutMs = 30000;
+    int m_timeoutMs = 90000;
 };
 
 } // namespace Iptv::Multimedia

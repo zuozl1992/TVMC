@@ -13,6 +13,19 @@ Item {
     property int totalRecords: channelData.length
     property int totalPages: Math.ceil(totalRecords / pageSize)
 
+    Dialog {
+        id: matchDialog
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(420, editTab.width)
+        title: qsTr("匹配EPG")
+        standardButtons: Dialog.Ok
+        contentItem: Label {
+            id: matchResult
+            wrapMode: Text.Wrap
+        }
+    }
+
     //排序状态
     property int sortColumn: 0
     property bool sortAscending: true
@@ -160,6 +173,14 @@ Item {
             IptvButton {
                 text: qsTr("刷新")
                 onClicked: refreshData()
+            }
+
+            IptvButton {
+                text: qsTr("匹配EPG")
+                onClicked: {
+                    matchResult.text = backend.matchAllChannelsToEpg()
+                    matchDialog.open()
+                }
             }
         }
 

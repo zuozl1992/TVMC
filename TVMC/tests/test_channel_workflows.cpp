@@ -1322,6 +1322,35 @@ private slots:
         QTest::newRow("manual-id-still-editable") << true << 7 << QString("channelId") << QString("99") << 99;
     }
 
+    void matchAllChannelsAcrossPages()
+    {
+        const int first = m_channelRepo->insertChannel("First");
+        const int keep = m_channelRepo->insertChannel("Unmatched");
+        QVERIFY(m_channelRepo->updateField(keep, "channelId", "77"));
+        for (int i = 0; i < 50; ++i)
+            QVERIFY(m_channelRepo->insertChannel(QString::number(i)) >= 0);
+        const int last = m_channelRepo->insertChannel("Last");
+        QVERIFY(m_channelRepo->updateField(last, "channelId", "999"));
+        QFile cache(m_temp->filePath("epg_guide.xml"));
+        QVERIFY(cache.open(QIODevice::WriteOnly));
+        QVERIFY(cache.write(R"(<tv><channel id="12"><display-name>First</display-name></channel>
+            <channel id="34"><display-name>Last</display-name></channel></tv>)") > 0);
+        cache.close();
+        const auto path = m_temp->filePath("match.ini");
+        auto *config = Iptv::Core::AppConfig::instance();
+        config->init(path);
+        QVERIFY(config->setEpgUrl("https://epg.example/guide.xml"));
+        Iptv::Ui::ManagerBackend backend;
+        backend.initialize(path, m_db.databaseName());
+        QSignalSpy changed(&backend, &Iptv::Ui::ManagerBackend::channelDataChanged);
+        backend.matchAllChannelsToEpg();
+        QCOMPARE(m_channelRepo->findById(first).channelId, 12);
+        QCOMPARE(m_channelRepo->findById(last).channelId, 34);
+        QCOMPARE(m_channelRepo->findById(keep).channelId, 77);
+        backend.matchAllChannelsToEpg();
+        QCOMPARE(changed.size(), 1);
+    }
+
     void editingChannelNameRematchesEpg()
     {
         QFETCH(bool, epgAvailable);

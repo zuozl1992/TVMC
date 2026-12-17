@@ -26,7 +26,7 @@ int VideoDecoder::interruptCallback(void *opaque)
 {
     auto *decoder = static_cast<VideoDecoder *>(opaque);
     if (decoder->m_interrupted && decoder->m_interrupted()) return 1;
-    if (decoder->m_phaseTimer.isValid() && decoder->m_phaseTimer.hasExpired(15000)) {
+    if (decoder->m_phaseTimer.isValid() && decoder->m_phaseTimer.hasExpired(60000)) {
         decoder->m_phaseTimedOut = true;
         return 1;
     }
@@ -57,7 +57,7 @@ bool VideoDecoder::open(const QString &url)
     //HTTP partial request 会截断播放列表，继而把不完整分片路径判为无效。
     //直播检查不需要随机定位，因此关闭 HLS 子资源的 HTTP Range 请求。
     AVDictionary *options = nullptr;
-    av_dict_set(&options, "rw_timeout", "15000000", 0);
+    av_dict_set(&options, "rw_timeout", "60000000", 0);
     const QString scheme = QUrl(url).scheme().toLower();
     if (scheme == QStringLiteral("http") || scheme == QStringLiteral("https"))
         av_dict_set(&options, "http_seekable", "0", 0);

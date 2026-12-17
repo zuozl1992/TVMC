@@ -416,6 +416,10 @@
 <context>
     <name>EditTab</name>
     <message>
+        <source>匹配EPG</source>
+        <translation>匹配EPG</translation>
+    </message>
+    <message>
         <source>频道ID</source>
         <translation>频道ID</translation>
     </message>
@@ -1010,6 +1014,18 @@
 </context>
 <context>
     <name>Iptv::Ui::ManagerBackend</name>
+    <message>
+        <source>EPG 尚未加载，请检查 EPG 配置或等待下载完成。</source>
+        <translation>EPG 尚未加载，请检查 EPG 配置或等待下载完成。</translation>
+    </message>
+    <message>
+        <source>EPG 匹配失败，未保存更改。</source>
+        <translation>EPG 匹配失败，未保存更改。</translation>
+    </message>
+    <message>
+        <source>共 %1 个频道，匹配 %2 个，更新 %3 个。</source>
+        <translation>共 %1 个频道，匹配 %2 个，更新 %3 个。</translation>
+    </message>
     <message>
         <source>EPG 配置尚未初始化。</source>
         <translation>EPG 配置尚未初始化。</translation>

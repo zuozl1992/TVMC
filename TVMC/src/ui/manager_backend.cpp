@@ -773,6 +773,46 @@ void ManagerBackend::removeCheck()
     refreshBrowseTable();
 }
 
+QString ManagerBackend::matchAllChannelsToEpg()
+{
+    if (!m_guideManager || !m_guideManager->isLoaded())
+        return tr("EPG 尚未加载，请检查 EPG 配置或等待下载完成。");
+
+    const auto error = tr("EPG 匹配失败，未保存更改。");
+    auto *db = m_dbManager ? m_dbManager->database() : nullptr;
+    if (!m_channelRepo || !db || !db->transaction())
+        return error;
+
+    int matched = 0;
+    int updated = 0;
+    const auto channels = m_channelRepo->findAll();
+    for (const auto &channel : channels) {
+        const int guideId = m_guideManager->findChannelId(channel.name.trimmed());
+        if (guideId <= 0)
+            continue;
+        ++matched;
+        if (guideId == channel.channelId)
+            continue;
+        if (!m_channelRepo->updateField(channel.id, QStringLiteral("channelId"), QString::number(guideId))) {
+            db->rollback();
+            return error;
+        }
+        ++updated;
+    }
+    if (!db->commit()) {
+        db->rollback();
+        return error;
+    }
+    if (updated > 0) {
+        refreshChannelTable();
+        refreshBrowseTable();
+        emit browseDataChanged();
+        emit channelDataChanged();
+    }
+    return tr("共 %1 个频道，匹配 %2 个，更新 %3 个。")
+        .arg(channels.size()).arg(matched).arg(updated);
+}
+
 bool ManagerBackend::updateChannel(int id, const QString &field, const QString &value)
 {
     if (field == QLatin1String("group")) {
