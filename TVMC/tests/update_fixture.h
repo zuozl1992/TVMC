@@ -47,9 +47,9 @@ struct UpdateFixture
     QJsonObject release;
     QJsonObject manifest;
 
-    UpdateFixture()
+    explicit UpdateFixture(bool listen = true)
     {
-        server.listen(QHostAddress::LocalHost);
+        if (listen) server.listen(QHostAddress::LocalHost);
         network.port = server.serverPort();
         QObject::connect(&server, &QTcpServer::newConnection, &server, [this] {
             while (auto *socket = server.nextPendingConnection()) {

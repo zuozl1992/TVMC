@@ -4,6 +4,10 @@
 <context>
     <name>main</name>
     <message>
+        <source>频道源播放</source>
+        <translation>Channel Playback</translation>
+    </message>
+    <message>
         <source>频道编辑</source>
         <translation>Channel Edit</translation>
     </message>
@@ -132,10 +136,6 @@
         <translation>CSV file exported</translation>
     </message>
     <message>
-        <source>TVMC 使用说明</source>
-        <translation>TVMC Help</translation>
-    </message>
-    <message>
         <source>文本文件(*.txt)</source>
         <translation>Text Files (*.txt)</translation>
     </message>
@@ -218,140 +218,6 @@
     <message>
         <source>数据库文件路径</source>
         <translation>Database file</translation>
-    </message>
-    <message>
-        <source>TVMC v%2 使用说明
-========================
-
-【频道源浏览】
-查看所有频道和信号源信息。
-- 表格显示频道ID、名称、分组、IP地址、端口、分辨率、帧率、类型等信息
-- 点击表头可按该列排序（升序/降序切换）
-- 支持分页浏览，每页50条记录
-- 右上角刷新按钮可手动刷新数据
-
-【频道编辑】
-编辑频道信息，修改即时保存到数据库。
-- 双击单元格可编辑内容（频道ID、名称、分组、描述、备注、LOGO）
-- 编辑后按回车或点击其他位置自动保存
-- 支持分页浏览和点击表头排序
-
-【频道源检查】
-检测信号源质量，查看视频画面。
-- 点击「启动检查」加载检测列表
-- 选择检测模式：正式频道/测试频道
-- 选择排序方式：按IP排序/按ID排序
-- 下拉框选择要检测的频道
-- 左侧显示视频预览画面（16:9比例）
-- 右侧显示检测信息（台标、名称、备注、类型、分辨率、帧率）
-- 检测值与数据库不一致时显示红色
-- 点击「修改」提交检测结果，不存在的频道会提示创建
-- 点击「上一个」/「下一个」切换频道，值有变化时会提示是否保存
-
-【配置】
-管理服务器地址和导出设置。
-- 单播服务地址：流媒体服务器地址（如 http://192.168.1.1:12345）
-- Logo服务地址：台标图片服务器地址
-- FCC服务地址：FCC服务器地址
-- 组播地址模板：支持花括号范围表达式（如 239.49.{0#1#2}）
-- 端口：支持#分隔的多端口（如 6000#8000#8008）
-- 协议：选择udp或rtp
-- 导出选项：合并相同频道、导出Logo、导出清晰度
-- 频道分组：选择要导出的频道分组
-- 导入频道文件：支持.mc/.m3u/.txt三种格式
-- 导出播放文件：导出M3U/TXT格式
-- 生成扫描文件：生成用于扫描的配置
-
-【扫描】
-批量扫描IPTV流媒体地址。
-- 输入URL模板或选择文件
-- 设置线程数、超时时间等参数
-- 点击开始进行批量扫描
-- 实时显示扫描进度和结果
-- 支持自动跳过已有成功IP
-
-【导入文件格式说明】
-- .mc格式：频道名 类型 分辨率(帧率),http://server/udp/IP:端口
-- .m3u格式：标准M3U播放列表（支持group-title分组）
-- .txt格式：GroupName,#genre#%1ChannelName,URL
-
-【地址模板语法】
-- 零散值：1#3 表示 1和3
-- 范围值：[8-10] 表示 8、9、10
-- 混合使用：1#3#[5-7] 表示 1、3、5、6、7
-- 最多支持3层花括号嵌套
-
-【底部工具栏】
-- 导出：导出Excel/CSV格式
-- 说明：显示本帮助
-- 配置路径：重新选择配置和数据库文件
-- 修复：恢复出厂设置（删除所有数据）</source>
-        <translation>TVMC v%2 User Guide
-========================
-
-[Channel Browse]
-View all channels and their sources.
-- The table shows channel ID, name, group, IP, port, resolution, FPS, type, and other details.
-- Click a column header to sort; click again to reverse the order.
-- Browse records in pages of 50.
-- Click Refresh at the top right to reload the data.
-
-[Channel Edit]
-Edit channel information; changes are saved to the database immediately.
-- Double-click a cell to edit the channel ID, name, group, description, notes, or logo.
-- Press Enter or click elsewhere to save.
-- Paging and sorting by column header are supported.
-
-[Channel Check]
-Check source quality and preview the video.
-- Click Start Check to load the channel list.
-- Choose Normal or Test channels.
-- Choose By IP or By ID.
-- Select a channel from the drop-down list.
-- The left panel shows a 16:9 video preview.
-- The right panel shows the logo, name, notes, type, resolution, and FPS.
-- Values that differ from saved data appear in red.
-- Click Submit to save the results. You will be asked to create channels that do not exist.
-- Use Previous or Next to switch channels. You will be asked to save changed values.
-
-[Settings]
-Manage server URLs and export settings.
-- Unicast URL: the streaming server URL (e.g. http://192.168.1.1:12345).
-- Logo URL: the channel logo server URL.
-- FCC URL: the FCC server address.
-- Multicast template: supports range expressions in braces (e.g. 239.49.{0#1#2}).
-- Port: supports multiple ports separated by # (e.g. 6000#8000#8008).
-- Protocol: choose udp or rtp.
-- Export options: Merge Channels, Export Logo, and Export Quality.
-- Channel groups: select the groups to export.
-- Import channel files: supports .mc, .m3u, and .txt.
-- Export playlists in M3U or TXT format.
-- Generate Scan File: create a scan configuration.
-
-[Channel Scan]
-Scan IPTV streaming URLs in batches.
-- Enter a URL template or select a file.
-- Set the thread count, timeout, and other parameters.
-- Click Start to begin scanning.
-- View progress and results in real time.
-- Auto Skip can skip IPs that already have a successful result.
-
-[Import File Formats]
-- .mc: ChannelName Type WidthxHeight(FPS),http://server/udp/IP:Port
-- .m3u: standard M3U playlists with group-title support.
-- .txt: GroupName,#genre#%1ChannelName,URL
-
-[Address Template Syntax]
-- Individual values: 1#3 means 1 and 3.
-- Ranges: [8-10] means 8, 9, and 10.
-- Mixed values: 1#3#[5-7] means 1, 3, 5, 6, and 7.
-- Up to 3 levels of nested braces are supported.
-
-[Bottom Toolbar]
-- Export: export Excel or CSV files.
-- Help: show this guide.
-- Reconfigure: select the configuration and database files again.
-- Reset: restore factory settings and delete all data.</translation>
     </message>
 </context>
 <context>
@@ -1019,6 +885,10 @@ Scan IPTV streaming URLs in batches.
 <context>
     <name>Iptv::Ui::ManagerBackend</name>
     <message>
+        <source>频道源地址无效。</source>
+        <translation>Invalid channel source URL.</translation>
+    </message>
+    <message>
         <source>无法保存回看设置。</source>
         <translation>Unable to save the catch-up setting.</translation>
     </message>
@@ -1211,128 +1081,96 @@ Scan IPTV streaming URLs in batches.
 <context>
     <name>InfoDialog</name>
     <message>
-        <source>IPTV管理 使用说明</source>
-        <translation>IPTV Manager Help</translation>
+        <source>TVMC 使用说明</source>
+        <translation>TVMC User Guide</translation>
     </message>
     <message>
-        <source>IPTV管理 v%2 使用说明
+        <source>TVMC v%1 使用说明
 ========================
+
+【本版更新】
+- 新增「频道源播放」，使用 FFmpeg 播放直播。双击「频道源浏览」中的任意一行，也可直接播放该频道源。
+- 播放列表按频道分组，默认收起各频道下的源。底部显示频道名称、分辨率、帧率、HLG 状态和台标。
+- 改进音画调度、音频输出中断后的恢复，以及部分 HEVC 源的兼容性。播放页固定不使用 FCC。
+
+【频道源播放】
+- 鼠标移到左侧显示播放列表，点击频道播放首选源；展开频道可选择其他源。
+- 鼠标移到底部或点击画面，显示上一个、下一个、停止、音量和静音。鼠标移出对应区域 1 秒后隐藏浮层。
+- 有时长的源显示播放进度；直播显示「直播」。切到其他标签页时停止播放。
 
 【频道源浏览】
-查看所有频道和信号源信息。
-- 表格显示频道ID、名称、分组、IP地址、端口、分辨率、帧率、类型等信息
-- 点击表头可按该列排序（升序/降序切换）
-- 支持分页浏览，每页50条记录
-- 右上角刷新按钮可手动刷新数据
+- 查看频道 ID、名称、分组、原始源地址、分辨率、帧率和类型。支持 HLG 的源会在类型后显示 (HLG)。
+- 点击表头切换排序方向，可分页浏览，也可手动刷新。
 
 【频道编辑】
-编辑频道信息，修改即时保存到数据库。
-- 双击单元格可编辑内容（频道ID、名称、分组、描述、备注、LOGO）
-- 编辑后按回车或点击其他位置自动保存
-- 支持分页浏览和点击表头排序
+- 双击单元格修改频道 ID、名称、分组、台标或描述，按回车或点击别处保存。
+- 配置 EPG 后，可点击「匹配EPG」批量匹配频道 ID；改名时也会尝试匹配。
 
 【频道源检查】
-检测信号源质量，查看视频画面。
-- 点击「启动检查」加载检测列表
-- 选择检测模式：正式频道/测试频道
-- 选择排序方式：按IP排序/按ID排序
-- 下拉框选择要检测的频道
-- 左侧显示视频预览画面（16:9比例）
-- 右侧显示检测信息（台标、名称、备注、类型、分辨率、帧率）
-- 检测值与数据库不一致时显示红色
-- 点击「修改」提交检测结果，不存在的频道会提示创建
-- 点击「上一个」/「下一个」切换频道，值有变化时会提示是否保存
+- 选择正式频道或测试频道，以及按 IP 或按 ID 排序，然后启动检查。可用下拉列表或「上一个」「下一个」切换源。
+- 检测的分辨率、帧率或 HLG 与已保存数据不一致时会标红。切到其他源前会提示是否保存。
+- 开启「代理转换」后，通过配置的单播服务检查。开启「回看」并配置回看模板后，可用「回看」按钮试播。
 
-【配置】
-管理服务器地址和导出设置。
-- 单播服务地址：流媒体服务器地址（如 http://192.168.1.1:12345）
-- Logo服务地址：台标图片服务器地址
-- FCC服务地址：FCC服务器地址
-- 组播地址模板：支持花括号范围表达式（如 239.49.{0#1#2}）
-- 端口：支持#分隔的多端口（如 6000#8000#8008）
-- 协议：选择udp或rtp
-- 导出选项：合并相同频道、导出Logo、导出清晰度
-- 频道分组：选择要导出的频道分组
-- 导入频道文件：支持.mc/.m3u/.txt三种格式
-- 导出播放文件：导出M3U/TXT格式
-- 生成扫描文件：生成用于IPTVScanner的扫描配置
+【频道源扫描】
+- 可输入 URL 模板或选择地址列表文件，设置线程数和超时后开始扫描。
+- 地址模板示例：rtp://239.49.{0#1}.{[1-254]}:8000。花括号内用 # 分隔多个值，用 [起始-结束] 表示范围，可混用。
+- HTTP 代理扫描建议使用 1 个线程；直接 RTP/UDP 地址无需遵守这个限制。
+- 普通扫描失败后不重试；精细扫描会重试暂时性失败。「自动跳过」可以跳过已扫出结果的同 IP 候选。
+- 保存扫描结果后，可按提示导入并检查频道源。
 
-【导入文件格式说明】
-- .mc格式：频道名 类型 分辨率(帧率),http://server/udp/IP:端口
-- .m3u格式：标准M3U播放列表（支持group-title分组）
-- .txt格式：GroupName,#genre#%1ChannelName,URL
-
-【地址模板语法】
-- 零散值：1#3 表示 1和3
-- 范围值：[8-10] 表示 8、9、10
-- 混合使用：1#3#[5-7] 表示 1、3、5、6、7
-- 最多支持3层花括号嵌套
+【软件配置】
+- 服务器配置可填写单播、台标、FCC、EPG 地址，以及回看模板和路径替换。
+- 使用组播地址模板和端口生成扫描文件。多个端口可用 # 分隔。
+- 支持导入 MC、M3U 和 TXT。M3U 可用 group-title 指定分组；TXT 用「分组名,#genre#」声明分组，后续每行填写「频道名,地址」。
+- 可按分组和清晰度导出 M3U、TXT，也可导出 XLSX、CSV 和日志。
 
 【底部工具栏】
-- 导出：导出Excel/CSV格式
-- 打开扫描软件：启动IPTVScanner
-- 说明：显示本帮助
-- 配置路径：重新选择配置和数据库文件
-- 修复：恢复出厂设置（删除所有数据）</source>
-        <translation>IPTV Manager v%2 User Guide
+- 「说明」显示本页；「配置路径」重新选择配置文件和数据库。
+- 「修复」恢复出厂设置，会删除数据并重置配置。
+- 「关于」显示软件版本和当前文件路径，可检查并下载更新。</source>
+        <translation>TVMC v%1 User Guide
 ========================
 
+[What's New]
+- The new Channel Playback tab uses FFmpeg to play live streams. You can also double-click any row in Channel Browse to play that source directly.
+- The playlist groups sources by channel and keeps each group collapsed by default. The bottom panel shows the channel name, resolution, frame rate, HLG status, and logo.
+- This version improves audio and video scheduling, recovery after audio output interruptions, and compatibility with some HEVC streams. The playback tab always disables FCC.
+
+[Channel Playback]
+- Move the pointer to the left edge to show the playlist. Click a channel to play its first source, or expand the channel to select another source.
+- Move the pointer to the bottom or click the video to show Previous, Next, Stop, volume, and mute. Each overlay hides one second after the pointer leaves its area.
+- Sources with a known duration show playback progress; live streams show Live. Switching tabs stops playback.
+
 [Channel Browse]
-View all channels and their sources.
-- The table shows channel ID, name, group, IP, port, resolution, FPS, type, and other details.
-- Click a column header to sort; click again to reverse the order.
-- Browse records in pages of 50.
-- Click Refresh at the top right to reload the data.
+- View channel IDs, names, groups, original source URLs, resolutions, frame rates, and types. HLG sources display (HLG) after the type.
+- Click a column heading to reverse its sort direction. You can also page through the list or refresh it.
 
 [Channel Edit]
-Edit channel information; changes are saved to the database immediately.
-- Double-click a cell to edit the channel ID, name, group, description, notes, or logo.
-- Press Enter or click elsewhere to save.
-- Paging and sorting by column header are supported.
+- Double-click a cell to edit the channel ID, name, group, logo, or description. Press Enter or click elsewhere to save.
+- After configuring an EPG, click Match EPG to match channel IDs in bulk. Renaming a channel also triggers a match.
 
 [Channel Check]
-Check source quality and preview the video.
-- Click Start Check to load the channel list.
-- Choose Normal or Test channels.
-- Choose By IP or By ID.
-- Select a channel from the drop-down list.
-- The left panel shows a 16:9 video preview.
-- The right panel shows the logo, name, notes, type, resolution, and FPS.
-- Values that differ from saved data appear in red.
-- Click Submit to save the results. You will be asked to create channels that do not exist.
-- Use Previous or Next to switch channels. You will be asked to save changed values.
+- Choose normal or test channels and sort by IP or ID before starting a check. Use the list or the Previous and Next buttons to switch sources.
+- Resolution, frame rate, or HLG values that differ from saved data appear in red. You will be prompted to save before switching sources.
+- Enable Proxy Conversion to check the source through the configured unicast server. After enabling catch-up and configuring its template, click Catch-up to try it.
+
+[Channel Scan]
+- Enter a URL template or choose a file containing a list of addresses, set the thread count and timeout, then start the scan.
+- Example: rtp://239.49.{0#1}.{[1-254]}:8000. Within braces, separate individual values with # and use [start-end] for a range. You can combine them.
+- One thread is recommended for scans through an HTTP proxy. This recommendation does not apply to direct RTP/UDP addresses.
+- A regular scan does not retry failed addresses. Fine Scan retries temporary failures. Auto Skip can skip candidates after another address with the same IP succeeds.
+- When you save the results, follow the prompts to import and check the sources.
 
 [Settings]
-Manage server URLs and export settings.
-- Unicast URL: the streaming server URL (e.g. http://192.168.1.1:12345).
-- Logo URL: the channel logo server URL.
-- FCC URL: the FCC server address.
-- Multicast template: supports range expressions in braces (e.g. 239.49.{0#1#2}).
-- Port: supports multiple ports separated by # (e.g. 6000#8000#8008).
-- Protocol: choose udp or rtp.
-- Export options: Merge Channels, Export Logo, and Export Quality.
-- Channel groups: select the groups to export.
-- Import channel files: supports .mc, .m3u, and .txt.
-- Export playlists in M3U or TXT format.
-- Generate Scan File: create a scan configuration for IPTVScanner.
-
-[Import File Formats]
-- .mc: ChannelName Type WidthxHeight(FPS),http://server/udp/IP:Port
-- .m3u: standard M3U playlists with group-title support.
-- .txt: GroupName,#genre#%1ChannelName,URL
-
-[Address Template Syntax]
-- Individual values: 1#3 means 1 and 3.
-- Ranges: [8-10] means 8, 9, and 10.
-- Mixed values: 1#3#[5-7] means 1, 3, 5, 6, and 7.
-- Up to 3 levels of nested braces are supported.
+- Configure the unicast server, logo server, FCC server, EPG URL, catch-up template, and path replacement under Server Settings.
+- Generate a scan file from a multicast address template and a port list. Separate multiple ports with #.
+- Import MC, M3U, or TXT files. M3U can specify groups with group-title. In TXT, start a group with GroupName,#genre# and list each channel as ChannelName,URL.
+- Export M3U and TXT playlists by group and video quality. You can also export XLSX, CSV, and logs.
 
 [Bottom Toolbar]
-- Export: export Excel or CSV files.
-- Open Scanner: launch IPTVScanner.
-- Help: show this guide.
-- Reconfigure: select the configuration and database files again.
-- Reset: restore factory settings and delete all data.</translation>
+- Help opens this guide. Reconfigure lets you select the configuration and database files again.
+- Reset restores factory settings, deleting data and resetting the configuration.
+- About shows the software version and active file paths, and lets you check for and download updates.</translation>
     </message>
 </context>
 <context>
@@ -1569,6 +1407,69 @@ Manage server URLs and export settings.
     <message>
         <source>源地址为空，无法检查</source>
         <translation>The source URL is empty and cannot be checked.</translation>
+    </message>
+</context>
+<context>
+    <name>PlaybackTab</name>
+    <message>
+        <source>直播</source>
+        <translation>Live</translation>
+    </message>
+    <message>
+        <source>5.1声道</source>
+        <translation>5.1 channels</translation>
+    </message>
+    <message>
+        <source>找不到该频道源。</source>
+        <translation>Channel source not found.</translation>
+    </message>
+    <message>
+        <source>播放失败：%1</source>
+        <translation>Playback failed: %1</translation>
+    </message>
+    <message>
+        <source>播放列表</source>
+        <translation>Playlist</translation>
+    </message>
+    <message>
+        <source>没有可播放的频道源</source>
+        <translation>No channel sources to play</translation>
+    </message>
+    <message>
+        <source>请选择要播放的频道源</source>
+        <translation>Select a channel source</translation>
+    </message>
+    <message>
+        <source>正在加载频道源…</source>
+        <translation>Loading channel source…</translation>
+    </message>
+    <message>
+        <source>上一个</source>
+        <translation>Previous</translation>
+    </message>
+    <message>
+        <source>下一个</source>
+        <translation>Next</translation>
+    </message>
+    <message>
+        <source>停止</source>
+        <translation>Stop</translation>
+    </message>
+    <message>
+        <source>音量</source>
+        <translation>Volume</translation>
+    </message>
+    <message>
+        <source>静音</source>
+        <translation>Mute</translation>
+    </message>
+    <message>
+        <source>展开频道源</source>
+        <translation>Expand channel sources</translation>
+    </message>
+    <message>
+        <source>收起频道源</source>
+        <translation>Collapse channel sources</translation>
     </message>
 </context>
 </TS>

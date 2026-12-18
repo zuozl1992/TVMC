@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 
-VERSIONS = {"avformat": 63, "avcodec": 63, "avutil": 61, "swscale": 10}
+VERSIONS = {"avformat": 63, "avcodec": 63, "avutil": 61, "swscale": 10, "swresample": 7}
 PROJECT = """cmake_minimum_required(VERSION 3.19)
 project(FFmpegDiscoveryProbe LANGUAGES CXX)
 # Exercise the Windows discovery branch with the host compiler, after detection.
@@ -23,7 +23,7 @@ set(CMAKE_SIZEOF_VOID_P ${PROBE_POINTER_SIZE})
 set(MINGW ${PROBE_MINGW})
 include(cmake/FindFFmpeg.cmake)
 file(WRITE "${CMAKE_BINARY_DIR}/sdk.txt" "${FFMPEG_DIR}")
-foreach(lib avformat avcodec avutil swscale)
+foreach(lib avformat avcodec avutil swscale swresample)
     get_target_property(implib FFmpeg::${lib} IMPORTED_IMPLIB)
     get_target_property(dll FFmpeg::${lib} IMPORTED_LOCATION)
     file(WRITE "${CMAKE_BINARY_DIR}/${lib}.txt" "${implib}\\n${dll}\\n")
@@ -64,7 +64,7 @@ class WindowsFFmpegTest(unittest.TestCase):
                 path = root / name
                 path.parent.mkdir(exist_ok=True)
                 path.write_text(name)
-        (root / "bin" / "swresample-7.dll").write_text("indirect dependency")
+        (root / "bin" / "extra.dll").write_text("indirect dependency")
 
     def run_command(self, args, success=True):
         result = subprocess.run(args, env=self.env, text=True,

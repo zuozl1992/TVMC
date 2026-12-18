@@ -221,6 +221,8 @@ public:
 
     //表格数据（QML可直接使用）
     Q_INVOKABLE QJsonArray getBrowseData();
+    Q_INVOKABLE QJsonArray getPlaybackSources() const;
+    Q_INVOKABLE QJsonObject resolvePlaybackSource(const QString &sourceUrl, bool converted) const;
     Q_INVOKABLE QJsonArray getChannelData();
     Q_INVOKABLE void sortBrowseData(int column, bool ascending);
 

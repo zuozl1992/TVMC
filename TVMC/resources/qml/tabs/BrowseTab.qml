@@ -6,6 +6,8 @@ import "../IptvComponents"
 Item {
     id: browseTab
 
+    signal playSourceRequested(string sourceUrl)
+
     property var browseData: []
     property int currentPage: 0
     property int pageSize: 50
@@ -190,6 +192,7 @@ Item {
                 //数据列表
                 ListView {
                     id: listView
+                    objectName: "browseSourceList"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
@@ -215,6 +218,12 @@ Item {
                             Text { width: parent.width * getColumnRatio(6); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.fps || ""; font.pixelSize: 11 }
                             Text { width: parent.width * getColumnRatio(7); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.type || ""; font.pixelSize: 11 }
                             Text { width: parent.width * getColumnRatio(8); height: parent.height; verticalAlignment: Text.AlignVCenter; leftPadding: 4; text: modelData.notes || ""; font.pixelSize: 11; elide: Text.ElideRight }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onDoubleClicked: browseTab.playSourceRequested(modelData.ip)
                         }
                     }
 

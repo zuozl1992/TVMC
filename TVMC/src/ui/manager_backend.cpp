@@ -72,6 +72,29 @@ const char *const channelGroupNames[] = {
     QT_TRANSLATE_NOOP("SettingsTab", "临时"),
     QT_TRANSLATE_NOOP("SettingsTab", "测试")
 };
+
+QString withoutPlaybackFcc(const QString &address)
+{
+    const auto query = address.indexOf('?');
+    const auto fragment = address.indexOf('#');
+    if (query < 0 || (fragment >= 0 && fragment < query)) return address;
+
+    const auto end = fragment < 0 ? address.size() : fragment;
+    auto items = address.mid(query + 1, end - query - 1).split('&');
+    const auto removed = items.removeIf([](const QString &item) {
+        const auto equals = item.indexOf('=');
+        const auto key = equals < 0 ? item : item.left(equals);
+        return QUrl::fromPercentEncoding(key.toUtf8()).compare(
+            QStringLiteral("fcc"), Qt::CaseInsensitive) == 0;
+    });
+    if (!removed) return address;
+
+    // Preserve the exact encoding and order of the remaining URL parameters.
+    QString result = address.left(query);
+    if (!items.isEmpty()) result += '?' + items.join('&');
+    if (fragment >= 0) result += address.mid(fragment);
+    return result;
+}
 }
 
 QVariantList ManagerBackend::channelGroupOptions() const
@@ -388,6 +411,23 @@ QPixmap ManagerBackend::framePixmap() const { return m_framePixmap; }
 bool ManagerBackend::hasCheckFrame() const { return !m_framePixmap.isNull(); }
 int ManagerBackend::exportProgress() const { return m_exportProgress; }
 bool ManagerBackend::isExporting() const { return m_exporting; }
+
+QJsonArray ManagerBackend::getPlaybackSources() const
+{
+    return m_sourceRepo ? m_sourceRepo->getPlaybackList() : QJsonArray();
+}
+
+QJsonObject ManagerBackend::resolvePlaybackSource(const QString &sourceUrl, bool converted) const
+{
+    const QUrl source(sourceUrl, QUrl::StrictMode);
+    if (!source.isValid() || source.host().isEmpty() || source.scheme().isEmpty())
+        return {{"error", tr("频道源地址无效。")}};
+
+    QString error;
+    const QString address = Logic::CheckService::buildUrl(withoutPlaybackFcc(sourceUrl),
+        converted, m_config->httpUrl(), false, {}, &error);
+    return {{"url", address}, {"error", error}};
+}
 
 QJsonArray ManagerBackend::getBrowseData()
 {

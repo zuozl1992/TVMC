@@ -1,15 +1,19 @@
 #include <QtTest>
 
 #include "multimedia/stream_probe.h"
+#include "multimedia/stream_player.h"
 #include "multimedia/scanner_stream_probe.h"
 #include "multimedia/direct_udp_input.h"
 #include "multimedia/video_decoder.h"
 #include "multimedia/ffmpeg_utils.h"
 
 #include <QFile>
+#include <QDataStream>
+#include <atomic>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
+#include <QUrl>
 #include <QUdpSocket>
 
 using Iptv::Multimedia::StreamInfo;
@@ -20,6 +24,158 @@ class TestStreamProbe : public QObject
     Q_OBJECT
 
 private slots:
+    void playbackKeepsAudioFedDuringVideoPacketBursts()
+    {
+        using Iptv::Multimedia::PcmOutput;
+        using Iptv::Multimedia::StreamPlayer;
+        const auto path = QFINDTESTDATA("fixtures/playback_packet_order.ts");
+        QVERIFY(!path.isEmpty());
+
+        struct TimedSink final : PcmOutput::Sink {
+            TimedSink(std::atomic<qint64> &maxGap, std::atomic_int &totalFrames)
+                : maxGap(maxGap), totalFrames(totalFrames) {}
+            bool write(const int16_t *, int frames, const PcmOutput::Cancelled &cancelled,
+                       const PcmOutput::Volume &) override
+            {
+                if (cancelled()) return false;
+                if (time.isValid()) {
+                    const auto gap = time.restart();
+                    maxGap.store(qMax(maxGap.load(), gap));
+                } else {
+                    time.start();
+                }
+                totalFrames += frames;
+                return true;
+            }
+            void drain(const PcmOutput::Cancelled &) override {}
+            QElapsedTimer time;
+            std::atomic<qint64> &maxGap;
+            std::atomic_int &totalFrames;
+        };
+
+        std::atomic<qint64> maxGap{0};
+        std::atomic_int totalFrames{0};
+        StreamPlayer player([&] { return std::make_unique<TimedSink>(maxGap, totalFrames); });
+        QSignalSpy failure(&player, &StreamPlayer::failed);
+        QSignalSpy stopped(&player, &StreamPlayer::stopped);
+        player.play(QUrl::fromLocalFile(path).toString());
+        QTRY_COMPARE_WITH_TIMEOUT(stopped.size(), 1, 6000);
+        QVERIFY(failure.isEmpty());
+        QVERIFY(totalFrames.load() >= PcmOutput::sampleRate * 2);
+        // The unbuffered player stalls for about 320 ms on this fixture. Leave
+        // headroom over the usual 20–50 ms gap for a loaded test machine.
+        QVERIFY2(maxGap.load() < 150, qPrintable(QString::number(maxGap.load()) + " ms"));
+    }
+
+    void playbackRecoversAudioWithoutReopeningSource()
+    {
+        using Iptv::Multimedia::PcmOutput;
+        using Iptv::Multimedia::StreamPlayer;
+
+        // A 4s mono PCM fixture also exercises FFmpeg resampling to stereo/48 kHz.
+        QTemporaryFile wave;
+        QVERIFY(wave.open());
+        constexpr quint32 rate = 32000;
+        constexpr quint32 samples = rate * 4;
+        constexpr quint32 byteCount = samples * sizeof(qint16);
+        QDataStream out(&wave);
+        out.setByteOrder(QDataStream::LittleEndian);
+        out.writeRawData("RIFF", 4);
+        out << quint32(36 + byteCount);
+        out.writeRawData("WAVEfmt ", 8);
+        out << quint32(16) << quint16(1) << quint16(1) << rate << quint32(rate * 2)
+            << quint16(2) << quint16(16);
+        out.writeRawData("data", 4);
+        out << byteCount;
+        for (quint32 i = 0; i < samples; ++i) out << qint16(i % 32 < 16 ? 4000 : -4000);
+        QCOMPARE(out.status(), QDataStream::Ok);
+        wave.close();
+
+        struct TestSink final : PcmOutput::Sink {
+            TestSink(bool stall, std::atomic_int &outputFrames) : stall(stall), outputFrames(outputFrames) {}
+
+            bool write(const int16_t *samples, int frames, const PcmOutput::Cancelled &cancelled,
+                       const PcmOutput::Volume &) override
+            {
+                if (cancelled() || (stall && writes++ > 0)) return false;
+                for (int i = 0; i < frames * PcmOutput::channels; i += PcmOutput::channels) {
+                    if (samples[i] != 0 && samples[i] == samples[i + 1])
+                        ++outputFrames;
+                }
+                return true;
+            }
+
+            void drain(const PcmOutput::Cancelled &) override {}
+            bool stall;
+            std::atomic_int &outputFrames;
+            int writes = 0;
+        };
+
+        std::atomic_int opens{0};
+        std::atomic_int framesBeforeStall{0};
+        std::atomic_int framesAfterStall{0};
+        StreamPlayer player([&]() -> std::unique_ptr<PcmOutput::Sink> {
+            switch (++opens) {
+            case 1: return {}; // Device unavailable at first.
+            case 2: return std::make_unique<TestSink>(true, framesBeforeStall);
+            default: return std::make_unique<TestSink>(false, framesAfterStall);
+            }
+        });
+        QSignalSpy failure(&player, &StreamPlayer::failed);
+        QSignalSpy stopped(&player, &StreamPlayer::stopped);
+        player.play(QUrl::fromLocalFile(wave.fileName()).toString());
+        QTRY_VERIFY_WITH_TIMEOUT(framesAfterStall.load() >= PcmOutput::sampleRate / 5, 6000);
+        QVERIFY(framesBeforeStall.load() > 0);
+        QCOMPARE(opens.load(), 3);
+        QTRY_COMPARE_WITH_TIMEOUT(stopped.size(), 1, 6000);
+        QVERIFY(failure.isEmpty());
+    }
+
+    void playbackWaitsForAudioDevicePosition()
+    {
+        using Iptv::Multimedia::PcmOutput;
+        using Iptv::Multimedia::StreamPlayer;
+        const auto path = QFINDTESTDATA("fixtures/playback_packet_order.ts");
+        QVERIFY(!path.isEmpty());
+
+        struct DelayedSink final : PcmOutput::Sink {
+            explicit DelayedSink(std::atomic_bool &started) : started(started) {}
+            bool write(const int16_t *, int frames, const PcmOutput::Cancelled &cancelled,
+                       const PcmOutput::Volume &) override
+            {
+                if (cancelled()) return false;
+                if (!timer.isValid()) {
+                    timer.start();
+                    started = true;
+                }
+                submitted += frames;
+                return true;
+            }
+            std::optional<qint64> playedFrames() override
+            {
+                return std::min(submitted, qMax<qint64>(0, timer.elapsed() - 350)
+                    * PcmOutput::sampleRate / 1000);
+            }
+            void drain(const PcmOutput::Cancelled &) override {}
+            std::atomic_bool &started;
+            QElapsedTimer timer;
+            qint64 submitted = 0;
+        };
+
+        std::atomic_bool deviceStarted{false};
+        StreamPlayer player([&] { return std::make_unique<DelayedSink>(deviceStarted); });
+        QSignalSpy frames(&player, &StreamPlayer::frameReady);
+        QSignalSpy stopped(&player, &StreamPlayer::stopped);
+        QSignalSpy failure(&player, &StreamPlayer::failed);
+        player.play(QUrl::fromLocalFile(path).toString());
+        QTRY_VERIFY_WITH_TIMEOUT(deviceStarted.load(), 3000);
+        QTest::qWait(180);
+        QVERIFY2(frames.size() <= 1, "Video advanced before the audio device did");
+        QTRY_VERIFY_WITH_TIMEOUT(frames.size() > 5, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(stopped.size(), 1, 6000);
+        QVERIFY(failure.isEmpty());
+    }
+
     void invalidTransferSeiIsRemoved()
     {
         using Iptv::Multimedia::FfmpegUtils::normalizeHevcTransferSei;

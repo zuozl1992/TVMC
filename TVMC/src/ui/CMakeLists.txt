@@ -11,6 +11,8 @@ add_library(iptv_ui STATIC
     scanner_backend.cpp
     language_manager.h
     language_manager.cpp
+    playback_item.h
+    playback_item.cpp
     frame_image_provider.h
     frame_image_provider.cpp
     logo_image_provider.h
@@ -39,6 +41,7 @@ qt_add_resources(iptv_ui "tvmc-qml"
         "${CMAKE_SOURCE_DIR}/resources/qml/tabs/CheckTab.qml"
         "${CMAKE_SOURCE_DIR}/resources/qml/tabs/SettingsTab.qml"
         "${CMAKE_SOURCE_DIR}/resources/qml/tabs/ScanTab.qml"
+        "${CMAKE_SOURCE_DIR}/resources/qml/tabs/PlaybackTab.qml"
         "${CMAKE_SOURCE_DIR}/resources/qml/dialogs/DbSetupDialog.qml"
         "${CMAKE_SOURCE_DIR}/resources/qml/dialogs/InfoDialog.qml"
         "${CMAKE_SOURCE_DIR}/resources/qml/IptvComponents/IptvButton.qml"

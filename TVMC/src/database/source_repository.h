@@ -59,6 +59,7 @@ public:
      *  @param normalType true=正常源，false=异常源
      *  @param order      排序方式（0=按IP，1=按频道编号、画质、HLG和源地址） */
     QJsonArray getCheckList(bool normalType, int order);
+    QJsonArray getPlaybackList();
 
     /** @brief 按分组获取频道列表
      *  @param group   分组名称
@@ -74,6 +75,8 @@ public:
     QSqlQueryModel *createJoinedTableModel(QObject *parent);
 
 private:
+    enum class SourceFilter { Normal, Test, All };
+    QJsonArray getOrderedSources(SourceFilter filter, int order);
     QSqlDatabase *m_db; ///< 数据库连接指针
 };
 

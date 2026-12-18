@@ -8,6 +8,10 @@ extern "C" {
 #include <libavutil/pixfmt.h>
 }
 
+struct AVDictionary;
+struct AVPacket;
+struct AVCodecContext;
+
 namespace Iptv::Multimedia {
 
 /**
@@ -15,6 +19,11 @@ namespace Iptv::Multimedia {
  *        合并Manager和Scanner的类型映射
  */
 namespace FfmpegUtils {
+    AVDictionary *liveInputOptions(const QString &url);
+    int normalizeHevcDecoder(AVCodecContext *codec);
+    // Returns 1 to send the packet, 0 if it contained only discarded SEI, or an FFmpeg error.
+    int normalizeHevcPacket(const AVCodecContext *codec, AVPacket *packet);
+
     /** @brief 有理数转浮点数
      *  @param r AVRational结构体
      *  @return 浮点数值 */

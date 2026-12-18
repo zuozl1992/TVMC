@@ -5,6 +5,7 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QQuickItem>
+#include <QQuickItemGrabResult>
 #include <QTemporaryDir>
 #include <QFile>
 #include <QDir>
@@ -26,6 +27,7 @@
 #include "ui/file_paths.h"
 #include "ui/setup_helper.h"
 #include "ui/frame_image_provider.h"
+#include "ui/playback_item.h"
 #include "ui/logo_image_provider.h"
 #include "network/update_service.h"
 #include "multimedia/stream_probe.h"
@@ -74,6 +76,7 @@ private slots:
         QCoreApplication::setApplicationVersion(QStringLiteral(TVMC_TEST_VERSION));
         QStandardPaths::setTestModeEnabled(true);
         QQuickStyle::setStyle(QStringLiteral("Material"));
+        Iptv::Ui::registerPlaybackItem();
     }
 
     void init()
@@ -98,8 +101,11 @@ private slots:
         }
         m_backend = std::make_unique<Iptv::Ui::ManagerBackend>();
         m_scanner = std::make_unique<Iptv::Ui::ScannerBackend>();
-        m_updateFixture = std::make_unique<UpdateFixture>();
-        QVERIFY(m_updateFixture->server.isListening());
+        const auto test = QByteArrayView(QTest::currentTestFunction());
+        const bool onlineFixture = test != "localChannelPlayback" && test != "playbackChannelGroups"
+            && test != "playbackDisablesFcc";
+        m_updateFixture = std::make_unique<UpdateFixture>(onlineFixture);
+        if (onlineFixture) QVERIFY(m_updateFixture->server.isListening());
         m_updater = std::make_unique<Iptv::Network::UpdateService>(
             QUrl("https://updates.test/latest"), "2.3.0", "macos", "arm64",
             &m_updateFixture->network);
@@ -262,6 +268,299 @@ private slots:
         QVERIFY2(m_warnings.isEmpty(), qPrintable(m_warnings.join('\n')));
     }
 
+    void localChannelPlayback()
+    {
+        QSqlQuery query(m_backend->channelModel()->database());
+        QVERIFY(query.exec("INSERT INTO tv_info (id, channel_id, name, logo_name) "
+                           "VALUES (10, 7, 'Sample channel', 'sample logo.png')"));
+        QVERIFY(query.exec("INSERT INTO tv_source_info (id, tv_id, width, height, fps, hlg, source_url, last_check_date) "
+                           "VALUES (100, 10, 3840, 2160, 50, 1, 'http://example.test/live.ts', CURRENT_TIMESTAMP)"));
+        QImage logoImage(60, 20, QImage::Format_RGB32);
+        logoImage.fill(Qt::blue);
+        QVERIFY(logoImage.save(m_temp->filePath("sample logo.png")));
+        m_backend->setFileUrl(QUrl::fromLocalFile(m_temp->path()).toString());
+
+        auto *window = qobject_cast<QQuickWindow *>(m_root);
+        auto *listPanel = m_root->findChild<QQuickItem *>("playbackListPanel");
+        auto *controlPanel = m_root->findChild<QQuickItem *>("playbackControlPanel");
+        auto *progress = m_root->findChild<QQuickItem *>("playbackProgress");
+        auto *page = m_root->findChild<QQuickItem *>("channelPlaybackPage");
+        auto *channelName = m_root->findChild<QQuickItem *>("playbackChannelName");
+        auto *channelFormat = m_root->findChild<QQuickItem *>("playbackChannelFormat");
+        auto *channelLogo = m_root->findChild<QQuickItem *>("playbackChannelLogo");
+        auto *tabs = qmlObject(m_root, "tabBar");
+        auto *player = m_root->findChild<Iptv::Ui::PlaybackItem *>("channelPlayer");
+        QVERIFY(tabs && player && window && listPanel && controlPanel && progress && page);
+        QVERIFY(channelName && channelFormat && channelLogo);
+        tabs->setProperty("currentIndex", 4);
+        QTRY_VERIFY(player->isVisible());
+        QCOMPARE(player->size(), page->size());
+        QCOMPARE(listPanel->height(), player->height());
+        QCOMPARE(listPanel->mapToScene({0, 0}), player->mapToScene({0, 0}));
+        const auto center = page->mapToScene({page->width() * 0.7, page->height() / 2}).toPoint();
+        const auto left = page->mapToScene({16, page->height() / 2}).toPoint();
+        const auto bottom = page->mapToScene({page->width() * 0.7, page->height() - 8}).toPoint();
+
+        QTest::mouseMove(window, center);
+        QTRY_VERIFY_WITH_TIMEOUT(!listPanel->isVisible() && !controlPanel->isVisible(), 1500);
+        QTest::mouseMove(window, left);
+        QTRY_VERIFY(listPanel->isVisible());
+        QVERIFY(!controlPanel->isVisible());
+        QTest::mouseMove(window, bottom);
+        QTRY_VERIFY(controlPanel->isVisible());
+        QVERIFY(listPanel->isVisible()); // Its grace period is independent of the controls.
+        QTRY_VERIFY_WITH_TIMEOUT(!listPanel->isVisible(), 1500);
+        QVERIFY(controlPanel->isVisible());
+        QTest::mouseMove(window, center);
+        QTRY_VERIFY_WITH_TIMEOUT(!controlPanel->isVisible(), 1500);
+
+        const auto path = QFINDTESTDATA("fixtures/channel_check.ts");
+        QVERIFY(!path.isEmpty());
+        const auto url = QUrl::fromLocalFile(path);
+        QSignalSpy frames(player, &Iptv::Ui::PlaybackItem::frameChanged);
+        QVERIFY(page->setProperty("selectedIndex", 0));
+        player->play(url.toString());
+        QTRY_COMPARE_WITH_TIMEOUT(player->frameSize(), QSize(64, 48), 5000);
+        // The first signal clears the previous picture. Require multiple new frames.
+        QTRY_VERIFY(frames.count() >= 3);
+        auto rendered = player->grabToImage();
+        QVERIFY(rendered);
+        QTRY_VERIFY(!rendered->image().isNull());
+        const auto picture = rendered->image();
+        int brightPixels = 0;
+        for (int y = 0; y < picture.height(); y += 4)
+            for (int x = 0; x < picture.width(); x += 4)
+                if (qGray(picture.pixel(x, y)) > 30) ++brightPixels;
+        QVERIFY(brightPixels > 100);
+        QVERIFY(player->error().isEmpty());
+
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center);
+        QTRY_VERIFY(controlPanel->isVisible() && progress->isVisible());
+        QVERIFY(channelName->isVisible() && channelFormat->isVisible());
+        QCOMPARE(channelName->property("text").toString(), QStringLiteral("Sample channel"));
+        QCOMPARE(channelFormat->property("text").toString(), QStringLiteral("3840×2160 · 50 fps · HLG"));
+        QVERIFY(!player->surround51());
+        auto playbackSources = page->property("sources").toList();
+        auto sourceWithoutHlg = playbackSources.first().toMap();
+        sourceWithoutHlg["hlg"] = 0;
+        playbackSources[0] = sourceWithoutHlg;
+        QVERIFY(page->setProperty("sources", playbackSources));
+        QTRY_COMPARE(channelFormat->property("text").toString(), QStringLiteral("3840×2160 · 50 fps"));
+        sourceWithoutHlg["hlg"] = -1;
+        playbackSources[0] = sourceWithoutHlg;
+        QVERIFY(page->setProperty("sources", playbackSources));
+        QTRY_COMPARE(channelFormat->property("text").toString(), QStringLiteral("3840×2160 · 50 fps"));
+        QTRY_VERIFY(channelLogo->isVisible());
+        QVERIFY(!listPanel->isVisible());
+        QTRY_VERIFY(player->positionMs() >= 0);
+        QVERIFY(player->durationMs() > 0);
+        QVERIFY(player->playing());
+        QVERIFY(player->isVisible());
+
+        player->setVolume(0.25f);
+        player->setMuted(true);
+        QCOMPARE(player->volume(), 0.25f);
+        QVERIFY(player->muted());
+        tabs->setProperty("currentIndex", 3);
+        QVERIFY(!player->playing());
+        QVERIFY(player->source().isEmpty());
+        QVERIFY(player->frameSize().isEmpty());
+        QVERIFY(player->error().isEmpty());
+
+        // A later session must not receive the cancelled session's frames or errors.
+        tabs->setProperty("currentIndex", 4);
+        player->play(url.toString() + ".missing");
+        player->play(url.toString());
+        QTRY_COMPARE_WITH_TIMEOUT(player->frameSize(), QSize(64, 48), 5000);
+        QVERIFY(player->error().isEmpty());
+        const auto playbackWarnings = m_warnings.filter(QRegularExpression("PlaybackTab\\.qml|main\\.qml"));
+        QVERIFY2(playbackWarnings.isEmpty(), qPrintable(playbackWarnings.join('\n')));
+    }
+
+    void playbackChannelGroups()
+    {
+        QSqlQuery query(m_backend->channelModel()->database());
+        // Different channels can share an EPG ID, and their source rows can be interleaved.
+        QVERIFY(query.exec("INSERT INTO tv_info (id, channel_id, name) VALUES "
+                           "(10, 7, 'Channel A'), (20, 7, 'Channel B')"));
+        QVERIFY(query.exec("INSERT INTO tv_source_info "
+                           "(id, tv_id, type, width, height, fps, source_url, source_url_converted, last_check_date) VALUES "
+                           "(101, 10, 2, 1920, 1080, 50, 'udp://239.1.1.1:8000', 1, CURRENT_TIMESTAMP),"
+                           "(102, 10, 3, 3840, 2160, 50, 'udp://239.1.1.2:8000', 1, CURRENT_TIMESTAMP),"
+                           "(103, 20, 2, 2560, 1440, 50, 'udp://239.1.1.3:8000', 1, CURRENT_TIMESTAMP)"));
+        m_backend->setHttpUrl(QString()); // Test selection without opening a network connection.
+        m_backend->sortBrowseData(0, true);
+
+        auto *tabs = qmlObject(m_root, "tabBar");
+        auto *window = qobject_cast<QQuickWindow *>(m_root);
+        auto *page = m_root->findChild<QQuickItem *>("channelPlaybackPage");
+        auto *playlist = m_root->findChild<QQuickItem *>("playbackSourceList");
+        QVERIFY(tabs && window && page && playlist);
+        tabs->setProperty("currentIndex", 4);
+        QCOMPARE(playlist->property("count").toInt(), 2);
+
+        // ListView delegates belong to its visual tree.
+        const auto find = [playlist](const QString &name) -> QQuickItem * {
+            QList<QQuickItem *> remaining = playlist->childItems();
+            while (!remaining.isEmpty()) {
+                auto *child = remaining.takeLast();
+                if (child->objectName() == name && child->isVisible()) return child;
+                remaining.append(child->childItems());
+            }
+            return nullptr;
+        };
+        const auto click = [window](QQuickItem *item) {
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                              item->mapToScene({item->width() / 2, item->height() / 2}).toPoint());
+        };
+
+        QTRY_VERIFY(find("playbackChannel-10"));
+        QTRY_VERIFY(find("playbackChannel-20"));
+        QVERIFY(!find("playbackSource-101") && !find("playbackSource-102"));
+        QVERIFY(!find("playbackExpand-20"));
+        click(find("playbackChannel-10"));
+        QCOMPARE(page->property("selectedUrl").toString(), QStringLiteral("udp://239.1.1.2:8000"));
+        QVERIFY(!find("playbackSource-102"));
+
+        auto *expand = find("playbackExpand-10");
+        QVERIFY(expand);
+        click(expand);
+        QTRY_VERIFY(find("playbackSource-101"));
+        QTRY_VERIFY(find("playbackSource-102") && find("playbackSource-101")
+            && find("playbackSource-102")->mapToScene({0, 0}).y()
+                < find("playbackSource-101")->mapToScene({0, 0}).y());
+        click(find("playbackSource-101"));
+        QCOMPARE(page->property("selectedUrl").toString(), QStringLiteral("udp://239.1.1.1:8000"));
+        QVERIFY(find("playbackSource-101")->property("highlighted").toBool());
+
+        click(expand);
+        QTRY_VERIFY(!find("playbackSource-101"));
+        click(expand);
+        QTRY_VERIFY(find("playbackSource-101"));
+        tabs->setProperty("currentIndex", 3);
+        tabs->setProperty("currentIndex", 4);
+        QVERIFY(!find("playbackSource-101") && !find("playbackSource-102"));
+        QCOMPARE(playlist->property("currentIndex").toInt(), 0);
+
+        auto *browse = m_root->findChild<QQuickItem *>("browseSourceList");
+        QVERIFY(browse);
+        tabs->setProperty("currentIndex", 1);
+        QQmlExpression firstBrowseRow(qmlContext(browse), browse, "itemAtIndex(0)");
+        const auto row = [&] {
+            return qobject_cast<QQuickItem *>(firstBrowseRow.evaluate().value<QObject *>());
+        };
+        QTRY_VERIFY(browse->height() >= 26 && row() && row()->isVisible());
+        QQmlExpression browseUrl(qmlContext(row()), row(), "modelData.ip");
+        const auto clickedUrl = browseUrl.evaluate().toString();
+        QVERIFY(!clickedUrl.isEmpty());
+        QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier,
+                           row()->mapToScene({20, 10}).toPoint(), 10);
+        QCOMPARE(tabs->property("currentIndex").toInt(), 4);
+        QCOMPARE(page->property("selectedUrl").toString(), clickedUrl);
+        QVERIFY(!find("playbackSource-101") && !find("playbackSource-102"));
+
+        const auto playbackWarnings = m_warnings.filter(QRegularExpression("PlaybackTab\\.qml|main\\.qml"));
+        QVERIFY2(playbackWarnings.isEmpty(), qPrintable(playbackWarnings.join('\n')));
+    }
+
+    void playbackDisablesFcc()
+    {
+        m_backend->setHttpUrl("http://proxy.example:25140");
+        m_backend->setFccUrl("fcc.example:15970");
+        m_backend->setFccEnabled(true);
+
+        const auto playbackUrl = [this](const QString &source, bool converted) {
+            return m_backend->resolvePlaybackSource(source, converted).value("url").toString();
+        };
+        QCOMPARE(playbackUrl("udp://239.1.1.1:8000", true),
+                 QStringLiteral("http://proxy.example:25140/udp/239.1.1.1:8000"));
+        QCOMPARE(playbackUrl("https://ott.example/live%2f4k?token=a%2Bb&fcc=old&x=a%26b&%66cc=other#track", false),
+                 QStringLiteral("https://ott.example/live%2f4k?token=a%2Bb&x=a%26b#track"));
+        QCOMPARE(playbackUrl("http://origin.example/live.m3u8?FCC=old#track", true),
+                 QStringLiteral("http://proxy.example:25140/http/origin.example/live.m3u8#track"));
+        QCOMPARE(playbackUrl("https://ott.example/live?token=keep#track?fcc=old", false),
+                 QStringLiteral("https://ott.example/live?token=keep#track?fcc=old"));
+        QVERIFY(m_backend->fccEnabled());
+        QCOMPARE(m_backend->fccUrl(), QStringLiteral("fcc.example:15970"));
+    }
+
+    void channelPlayback()
+    {
+        QFile video(QFINDTESTDATA("fixtures/channel_check.ts"));
+        QVERIFY(video.open(QIODevice::ReadOnly));
+        const QByteArray bytes = video.readAll();
+        const QString server = QStringLiteral("http://127.0.0.1:%1")
+            .arg(m_updateFixture->server.serverPort());
+        const QString directUrl = server + "/live.ts?test=1";
+        const QString proxyPath = "/udp/239.1.1.1:8000";
+        m_updateFixture->routes["/live.ts?test=1"] = {bytes};
+        m_updateFixture->routes[proxyPath] = {bytes};
+        m_backend->setHttpUrl(server);
+        m_backend->setFccUrl("192.0.2.10:9000");
+        m_backend->setFccEnabled(true);
+        QSqlQuery query(m_backend->channelModel()->database());
+        QVERIFY(query.exec("INSERT INTO tv_info (id, channel_id, name) VALUES (10, 10, 'Sample')"));
+        QVERIFY(query.prepare("INSERT INTO tv_source_info (id, tv_id, type, width, height, fps, hlg, source_url, source_url_converted, last_check_date) "
+                              "VALUES (:id, 10, :type, 1920, 1080, 50, :hlg, :url, :converted, CURRENT_TIMESTAMP)"));
+        auto addSource = [&](int id, int type, bool hlg, const QString &url, bool converted) {
+            query.bindValue(":id", id);
+            query.bindValue(":type", type);
+            query.bindValue(":hlg", hlg);
+            query.bindValue(":url", url);
+            query.bindValue(":converted", converted);
+            return query.exec();
+        };
+        QVERIFY(addSource(1, 0, false, directUrl + "&fcc=old", false));
+        QVERIFY(addSource(2, 2, true, "udp://239.1.1.1:8000", true));
+        m_backend->sortBrowseData(0, true);
+
+        QObject *tabs = qmlObject(m_root, "tabBar");
+        auto *window = qobject_cast<QQuickWindow *>(m_root);
+        auto *browse = m_root->findChild<QQuickItem *>("browseSourceList");
+        auto *playlist = m_root->findChild<QQuickItem *>("playbackSourceList");
+        auto *player = m_root->findChild<Iptv::Ui::PlaybackItem *>("channelPlayer");
+        auto *previous = m_root->findChild<QObject *>("previousPlaybackSource");
+        auto *next = m_root->findChild<QObject *>("nextPlaybackSource");
+        auto *stop = m_root->findChild<QObject *>("stopChannelPlayback");
+        QVERIFY(tabs && window && browse && playlist && player && previous && next && stop);
+        int decodedFrames = 0;
+        connect(player, &Iptv::Ui::PlaybackItem::frameChanged, this, [&] {
+            if (player->frameSize() == QSize(64, 48)) ++decodedFrames;
+        });
+
+        tabs->setProperty("currentIndex", 1);
+        QQmlExpression second(qmlContext(browse), browse, "itemAtIndex(1)");
+        auto row = [&] { return qobject_cast<QQuickItem *>(second.evaluate().value<QObject *>()); };
+        QTRY_VERIFY(browse->height() >= 26 && row() && row()->isVisible());
+        QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier,
+                           row()->mapToScene({20, 10}).toPoint(), 10);
+        QCOMPARE(tabs->property("currentIndex").toInt(), 4);
+        QCOMPARE(playlist->property("count").toInt(), 1);
+        QCOMPARE(playlist->property("currentIndex").toInt(), 0);
+        QCOMPARE(player->property("source").toUrl(), QUrl(directUrl));
+        QTRY_VERIFY_WITH_TIMEOUT(decodedFrames >= 2, 10000);
+        QVERIFY(m_updateFixture->requests.contains("/live.ts?test=1"));
+
+        QVERIFY(QMetaObject::invokeMethod(previous, "clicked"));
+        QCOMPARE(playlist->property("currentIndex").toInt(), 0);
+        QCOMPARE(player->property("source").toUrl(), QUrl(server + proxyPath));
+        QTRY_VERIFY(m_updateFixture->requests.contains(proxyPath));
+        QVERIFY(!m_updateFixture->requests.contains(proxyPath + "?fcc=192.0.2.10:9000"));
+        QTRY_COMPARE_WITH_TIMEOUT(player->frameSize(), QSize(64, 48), 10000);
+        QVERIFY(QMetaObject::invokeMethod(stop, "clicked"));
+        QVERIFY(player->property("source").toUrl().isEmpty());
+
+        QVERIFY(QMetaObject::invokeMethod(next, "clicked"));
+        QCOMPARE(player->property("source").toUrl(), QUrl(directUrl));
+        tabs->setProperty("currentIndex", 3);
+        QVERIFY(player->property("source").toUrl().isEmpty());
+        tabs->setProperty("currentIndex", 4);
+        QVERIFY(player->property("source").toUrl().isEmpty());
+        QVERIFY(player->frameSize().isEmpty());
+        const auto playbackWarnings = m_warnings.filter(QRegularExpression("PlaybackTab\\.qml|main\\.qml"));
+        QVERIFY2(playbackWarnings.isEmpty(), qPrintable(playbackWarnings.join('\n')));
+    }
+
     void englishInterface()
     {
         // The application installs the translator before loading QML on restart.
@@ -272,7 +571,7 @@ private slots:
 
         QObject *help = qmlObject(m_root, "infoDialog");
         QVERIFY(help);
-        QCOMPARE(help->property("title").toString(), QStringLiteral("TVMC Help"));
+        QCOMPARE(help->property("title").toString(), QStringLiteral("TVMC User Guide"));
         bool foundHelp = false;
         for (QObject *child : help->findChildren<QObject *>()) {
             const QString text = child->property("text").toString();
@@ -280,7 +579,9 @@ private slots:
                                      .arg(QCoreApplication::applicationVersion()))) continue;
             foundHelp = true;
             QVERIFY(text.contains("[Channel Scan]"));
-            QVERIFY(text.contains(QStringLiteral("GroupName,#genre#\\nChannelName,URL")));
+            QVERIFY(text.contains("[Channel Playback]"));
+            QVERIFY(text.contains("GroupName,#genre#"));
+            QVERIFY(text.contains("ChannelName,URL"));
             QVERIFY(!text.contains(QRegularExpression(QStringLiteral("[\\x{4e00}-\\x{9fff}]"))));
         }
         QVERIFY(foundHelp);
@@ -428,7 +729,7 @@ private slots:
         QObject *settings = qmlObject(m_root, "settingsTab");
         QVERIFY(tabs);
         QVERIFY(settings);
-        tabs->setProperty("currentIndex", 4);
+        tabs->setProperty("currentIndex", 5);
         QObject *repeater = qmlObject(settings, "qualityRepeater");
         QVERIFY(repeater);
         auto *window = qobject_cast<QQuickWindow *>(m_root);
@@ -635,7 +936,7 @@ private slots:
         QSignalSpy loaded(m_backend.get(), &Iptv::Ui::ManagerBackend::checkTotalChanged);
         QSignalSpy failed(m_backend.get(), &Iptv::Ui::ManagerBackend::streamCheckFailed);
         QVERIFY(normal->property("checked").toBool());
-        const int initialTab = fromScan ? 3 : 4;
+        const int initialTab = fromScan ? 3 : 5;
         tabs->setProperty("currentIndex", initialTab);
         QStringList lines;
         for (int index = 1; index <= count; ++index) {
@@ -952,7 +1253,7 @@ private slots:
         QVERIFY(label);
         QObject *tabs = qmlObject(m_root, "tabBar");
         QVERIFY(tabs);
-        tabs->setProperty("currentIndex", 4);
+        tabs->setProperty("currentIndex", 5);
         QTest::qWait(30);
         auto *buttonItem = qobject_cast<QQuickItem *>(button);
         auto *settingsItem = qobject_cast<QQuickItem *>(settings);

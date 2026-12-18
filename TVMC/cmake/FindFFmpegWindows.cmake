@@ -40,7 +40,7 @@ set(FFMPEG_LIBRARY_DIRS "${FFMPEG_DIR}/lib")
 set(FFMPEG_BINARY_DIRS "${FFMPEG_DIR}/bin")
 set(FFMPEG_RUNTIME_DLLS "")
 
-foreach(_lib avformat avcodec avutil swscale)
+foreach(_lib avformat avcodec avutil swscale swresample)
     if(_lib STREQUAL "avutil")
         set(_version_header "${FFMPEG_INCLUDE_DIRS}/lib${_lib}/version.h")
     else()
@@ -77,7 +77,7 @@ foreach(_lib avformat avcodec avutil swscale)
     endif()
 endforeach()
 
-# Include indirect FFmpeg dependencies such as swresample, not just linked targets.
+# Include all runtime DLLs, including indirect dependencies.
 file(GLOB FFMPEG_RUNTIME_DLLS CONFIGURE_DEPENDS "${FFMPEG_BINARY_DIRS}/*.dll")
 message(STATUS "Windows FFmpeg SDK: ${FFMPEG_DIR}")
 

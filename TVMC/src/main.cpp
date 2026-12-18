@@ -5,6 +5,7 @@
 #include "ui/scanner_backend.h"
 #include "ui/language_manager.h"
 #include "ui/frame_image_provider.h"
+#include "ui/playback_item.h"
 #include "ui/logo_image_provider.h"
 #include "ui/setup_helper.h"
 #include "ui/file_paths.h"
@@ -35,6 +36,7 @@ int main(int argc, char *argv[])
 
     //设置Material样式
     QQuickStyle::setStyle("Material");
+    Iptv::Ui::registerPlaybackItem();
 
     //初始化日志系统
     Iptv::Core::LogManager::init();

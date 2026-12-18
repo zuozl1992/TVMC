@@ -2,10 +2,67 @@
 
 #include <QUrl>
 #include <limits>
+#include <cstring>
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavutil/dict.h>
+}
 
 namespace Iptv::Multimedia {
 
 namespace FfmpegUtils {
+
+AVDictionary *liveInputOptions(const QString &url)
+{
+    AVDictionary *options = nullptr;
+    av_dict_set(&options, "rw_timeout", "60000000", 0);
+    // Some HLS proxies return truncated playlists when sent a Range request.
+    const auto scheme = QUrl(url).scheme().toLower();
+    if (scheme == QStringLiteral("http") || scheme == QStringLiteral("https"))
+        av_dict_set(&options, "http_seekable", "0", 0);
+    return options;
+}
+
+int normalizeHevcDecoder(AVCodecContext *codec)
+{
+    if (codec->codec_id != AV_CODEC_ID_HEVC || codec->extradata_size <= 0
+        || codec->extradata[0] == 1)
+        return 0;
+    const auto original = QByteArray::fromRawData(
+        reinterpret_cast<const char *>(codec->extradata), codec->extradata_size);
+    const auto normalized = normalizeHevcTransferSei(original);
+    if (normalized == original) return 0;
+    auto *data = static_cast<uint8_t *>(av_mallocz(normalized.size() + AV_INPUT_BUFFER_PADDING_SIZE));
+    if (!data) return AVERROR(ENOMEM);
+    std::memcpy(data, normalized.constData(), normalized.size());
+    av_freep(&codec->extradata);
+    codec->extradata = data;
+    codec->extradata_size = normalized.size();
+    return 0;
+}
+
+int normalizeHevcPacket(const AVCodecContext *codec, AVPacket *packet)
+{
+    if (codec->codec_id != AV_CODEC_ID_HEVC) return 1;
+    const int lengthSize = codec->extradata_size >= 23 && codec->extradata[0] == 1
+        ? (codec->extradata[21] & 3) + 1 : 0;
+    const auto original = QByteArray::fromRawData(
+        reinterpret_cast<const char *>(packet->data), packet->size);
+    const auto normalized = normalizeHevcTransferSei(original, lengthSize);
+    if (normalized == original) return 1;
+    if (normalized.isEmpty()) return 0;
+    auto *replacement = av_packet_alloc();
+    int ret = replacement ? av_new_packet(replacement, normalized.size()) : AVERROR(ENOMEM);
+    if (ret >= 0) ret = av_packet_copy_props(replacement, packet);
+    if (ret >= 0) {
+        std::memcpy(replacement->data, normalized.constData(), normalized.size());
+        av_packet_unref(packet);
+        av_packet_move_ref(packet, replacement);
+    }
+    av_packet_free(&replacement);
+    return ret < 0 ? ret : 1;
+}
 
 double r2d(AVRational r)
 {

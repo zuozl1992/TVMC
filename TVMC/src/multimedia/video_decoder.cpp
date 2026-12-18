@@ -12,7 +12,6 @@ extern "C" {
 
 #include <QElapsedTimer>
 #include <QList>
-#include <QUrl>
 #include <cerrno>
 
 namespace Iptv::Multimedia {
@@ -53,15 +52,7 @@ bool VideoDecoder::open(const QString &url)
     if (!m_formatCtx) return fail(AVERROR(ENOMEM), QStringLiteral("open"));
     m_formatCtx->interrupt_callback = {&VideoDecoder::interruptCallback, this};
     
-    //部分 HLS 代理对子播放列表返回错误的 Content-Range，FFmpeg 默认的
-    //HTTP partial request 会截断播放列表，继而把不完整分片路径判为无效。
-    //直播检查不需要随机定位，因此关闭 HLS 子资源的 HTTP Range 请求。
-    AVDictionary *options = nullptr;
-    av_dict_set(&options, "rw_timeout", "60000000", 0);
-    const QString scheme = QUrl(url).scheme().toLower();
-    if (scheme == QStringLiteral("http") || scheme == QStringLiteral("https"))
-        av_dict_set(&options, "http_seekable", "0", 0);
-
+    AVDictionary *options = FfmpegUtils::liveInputOptions(url);
     int ret = avformat_open_input(&m_formatCtx, url.toUtf8().constData(), nullptr, &options);
     av_dict_free(&options);
     m_openTimeMs = timer.elapsed();
@@ -122,21 +113,9 @@ bool VideoDecoder::findVideoStream()
         return fail(ret, QStringLiteral("decoder"));
     }
 
-    if (m_codecCtx->codec_id == AV_CODEC_ID_HEVC && m_codecCtx->extradata_size > 0
-        && m_codecCtx->extradata[0] != 1) {
-        const auto original = QByteArray::fromRawData(
-            reinterpret_cast<const char *>(m_codecCtx->extradata), m_codecCtx->extradata_size);
-        const auto normalized = FfmpegUtils::normalizeHevcTransferSei(original);
-        if (normalized != original) {
-            auto *data = static_cast<uint8_t *>(av_mallocz(normalized.size() + AV_INPUT_BUFFER_PADDING_SIZE));
-            if (!data) return fail(AVERROR(ENOMEM), QStringLiteral("decoder"));
-            memcpy(data, normalized.constData(), normalized.size());
-            av_freep(&m_codecCtx->extradata);
-            m_codecCtx->extradata = data;
-            m_codecCtx->extradata_size = normalized.size();
-        }
-    }
-    
+    ret = FfmpegUtils::normalizeHevcDecoder(m_codecCtx);
+    if (ret < 0) return fail(ret, QStringLiteral("decoder"));
+
     //打开编解码器
     ret = avcodec_open2(m_codecCtx, codec, nullptr);
     if (ret != 0) {
@@ -234,33 +213,14 @@ bool VideoDecoder::decodeKeyFrame()
             AVPacket *pkt = packets.first();
             packets.removeFirst();
 
-            if (m_codecCtx->codec_id == AV_CODEC_ID_HEVC) {
-                int nalLengthSize = 0;
-                if (m_codecCtx->extradata_size >= 23 && m_codecCtx->extradata[0] == 1)
-                    nalLengthSize = (m_codecCtx->extradata[21] & 3) + 1;
-                const auto original = QByteArray::fromRawData(
-                    reinterpret_cast<const char *>(pkt->data), pkt->size);
-                const auto normalized = FfmpegUtils::normalizeHevcTransferSei(original, nalLengthSize);
-                if (normalized != original) {
-                    if (normalized.isEmpty()) {
-                        av_packet_free(&pkt);
-                        continue;
-                    }
-                    AVPacket *replacement = av_packet_alloc();
-                    int ret = replacement ? av_new_packet(replacement, normalized.size()) : AVERROR(ENOMEM);
-                    if (ret >= 0) ret = av_packet_copy_props(replacement, pkt);
-                    if (ret < 0) {
-                        av_packet_free(&replacement);
-                        av_packet_free(&pkt);
-                        lastDecodeError = ret;
-                        break;
-                    }
-                    memcpy(replacement->data, normalized.constData(), normalized.size());
-                    av_packet_free(&pkt);
-                    pkt = replacement;
-                }
+            const int normalized = FfmpegUtils::normalizeHevcPacket(m_codecCtx, pkt);
+            if (normalized <= 0) {
+                av_packet_free(&pkt);
+                if (normalized == 0) continue;
+                lastDecodeError = normalized;
+                break;
             }
-            
+
             int ret = avcodec_send_packet(m_codecCtx, pkt);
             av_packet_free(&pkt);
             

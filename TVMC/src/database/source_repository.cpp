@@ -215,19 +215,29 @@ QStringList SourceRepository::tsIps()
 
 QJsonArray SourceRepository::getCheckList(bool normalType, int order)
 {
+    return getOrderedSources(normalType ? SourceFilter::Normal : SourceFilter::Test, order);
+}
+
+QJsonArray SourceRepository::getPlaybackList()
+{
+    return getOrderedSources(SourceFilter::All, 1);
+}
+
+QJsonArray SourceRepository::getOrderedSources(SourceFilter filter, int order)
+{
     QSqlQuery query(*m_db);
     
     //构建联表查询SQL
     QString sql = "SELECT tsi.id, tsi.tv_id, tsi.ip, tsi.port, tsi.source_url, tsi.width, tsi.height, "
                   "tsi.fps, tsi.last_check_date, tsi.type, tsi.notes, ti.name, ti.channel_id, tsi.hlg, "
-                  "tsi.source_url_converted, tsi.catchup_enabled "
+                  "tsi.source_url_converted, tsi.catchup_enabled, ti.logo_name "
                   "FROM tv_source_info tsi "
                   "JOIN tv_info ti ON ti.id = tsi.tv_id ";
     
     //按类型过滤
-    if (normalType) {
+    if (filter == SourceFilter::Normal) {
         sql += "WHERE tsi.type != 0 ";
-    } else {
+    } else if (filter == SourceFilter::Test) {
         sql += "WHERE tsi.type = 0 ";
     }
     
@@ -272,6 +282,8 @@ QJsonArray SourceRepository::getCheckList(bool normalType, int order)
         obj["name"] = query.value(11).toString();
         obj["channel_id"] = query.value(12).toInt();
         obj["hlg"] = query.value(13).toInt();
+        if (filter == SourceFilter::All)
+            obj["logo_name"] = query.value(16).toString();
         list.append(obj);
     }
     
