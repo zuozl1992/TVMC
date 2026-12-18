@@ -80,7 +80,7 @@ UpdateService::UpdateService(const QUrl &releaseApi, const QString &currentVersi
     : QObject(parent), m_releaseApi(releaseApi), m_currentVersion(currentVersion),
       m_platform(platform), m_arch(arch),
       m_network(network ? network : new QNetworkAccessManager(this)),
-      m_status(tr("尚未检查更新"))
+      m_status()
 {
     m_deadline.setSingleShot(true);
     connect(&m_deadline, &QTimer::timeout, this, [this] { fail(tr("更新请求超时，请重试。")); });
@@ -112,6 +112,7 @@ QNetworkReply *UpdateService::get(const QUrl &url)
 void UpdateService::checkForUpdates()
 {
     if (busy()) return;
+    m_statusIsForDownload = false;
     const qint64 waitMs = QDateTime::currentDateTimeUtc().msecsTo(m_checkRetryAt);
     if (waitMs > 0) {
         m_status = tr("更新服务器暂时限制请求（HTTP 429），请在 %1 秒后重试。")
@@ -193,11 +194,11 @@ void UpdateService::readRelease(const QJsonObject &release)
         fail(tr("远程发行版不是有效的正式版本。"));
         return;
     }
-    m_latestVersion = remoteVersion.toString();
+    m_latestVersion = m_releaseTag.startsWith('v') ? m_releaseTag.mid(1) : m_releaseTag;
     if (remoteVersion <= versionNumber(m_currentVersion)) {
         m_checking = false;
         m_deadline.stop();
-        m_status = tr("当前已是最新版本（%1）。").arg(m_currentVersion);
+        m_status.clear();
         emit changed();
         return;
     }
@@ -223,7 +224,6 @@ void UpdateService::readManifest(const QJsonObject &manifest)
         fail(tr("更新清单与发行版本不一致。"));
         return;
     }
-    m_latestVersion = manifest.value("version").toString();
     m_releaseNotes = manifest.value("release_notes").toString();
     for (const auto &item : manifest.value("packages").toArray()) {
         const auto package = item.toObject();
@@ -265,6 +265,7 @@ void UpdateService::readManifest(const QJsonObject &manifest)
 void UpdateService::downloadUpdate()
 {
     if (busy() || !m_available || !m_downloadedFile.isEmpty()) return;
+    m_statusIsForDownload = true;
     discardDownload();
     m_received = 0;
     m_expectedSize = m_package.value("size").toInteger();
@@ -383,6 +384,7 @@ void UpdateService::openDownloadFolder()
 {
     if (!m_downloadedFile.isEmpty()
         && !QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(m_downloadedFile).absolutePath()))) {
+        m_statusIsForDownload = true;
         m_status = tr("无法打开下载目录，请根据文件路径手动打开。");
         emit changed();
     }

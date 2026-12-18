@@ -106,43 +106,6 @@ Item {
                 width: settingsTab.width - 8
                 spacing: 6
 
-                GroupBox {
-                    Layout.fillWidth: true
-                    title: qsTr("软件更新")
-                    font.pixelSize: 11
-
-                    RowLayout {
-                        width: parent.width
-                        spacing: 8
-                        Label {
-                            text: qsTr("当前版本：%1").arg(updateService.currentVersion)
-                            font.pixelSize: 11
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            text: updateService.statusText
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            font.pixelSize: 11
-                        }
-                        IptvSmallButton {
-                            objectName: "checkUpdateButton"
-                            text: qsTr("检查更新")
-                            enabled: !updateService.busy
-                            onClicked: {
-                                updateDialog.open()
-                                updateService.checkForUpdates()
-                            }
-                        }
-                        IptvSmallButton {
-                            text: qsTr("查看更新")
-                            visible: updateService.available || updateService.busy
-                            onClicked: updateDialog.open()
-                        }
-                    }
-                }
-
                 //服务器配置
                 GroupBox {
                     Layout.fillWidth: true

@@ -156,12 +156,12 @@
         <translation>CSV(*.csv)</translation>
     </message>
     <message>
-        <source>软件更新</source>
-        <translation>软件更新</translation>
+        <source>最新版本：%1</source>
+        <translation>最新版本：%1</translation>
     </message>
     <message>
-        <source>当前版本：%1</source>
-        <translation>当前版本：%1</translation>
+        <source>检查更新</source>
+        <translation>检查更新</translation>
     </message>
     <message>
         <source>下载进度：%1%</source>
@@ -822,22 +822,6 @@
         <translation>测试</translation>
     </message>
     <message>
-        <source>软件更新</source>
-        <translation>软件更新</translation>
-    </message>
-    <message>
-        <source>当前版本：%1</source>
-        <translation>当前版本：%1</translation>
-    </message>
-    <message>
-        <source>检查更新</source>
-        <translation>检查更新</translation>
-    </message>
-    <message>
-        <source>查看更新</source>
-        <translation>查看更新</translation>
-    </message>
-    <message>
         <source>导入成功，共导入 %1 条记录。是否开始检查导入频道？</source>
         <translation>导入成功，共导入 %1 条记录。是否开始检查导入频道？</translation>
     </message>
@@ -1480,10 +1464,6 @@
 <context>
     <name>Iptv::Network::UpdateService</name>
     <message>
-        <source>尚未检查更新</source>
-        <translation>尚未检查更新</translation>
-    </message>
-    <message>
         <source>更新请求超时，请重试。</source>
         <translation>更新请求超时，请重试。</translation>
     </message>
@@ -1510,10 +1490,6 @@
     <message>
         <source>远程发行版不是有效的正式版本。</source>
         <translation>远程发行版不是有效的正式版本。</translation>
-    </message>
-    <message>
-        <source>当前已是最新版本（%1）。</source>
-        <translation>当前已是最新版本（%1）。</translation>
     </message>
     <message>
         <source>新版本尚未提供 update.json 更新清单。</source>

@@ -25,6 +25,7 @@ class UpdateService : public QObject
     Q_PROPERTY(QString latestVersion READ latestVersion NOTIFY changed)
     Q_PROPERTY(QString releaseNotes READ releaseNotes NOTIFY changed)
     Q_PROPERTY(QString statusText READ statusText NOTIFY changed)
+    Q_PROPERTY(bool statusIsForDownload READ statusIsForDownload NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool downloading READ downloading NOTIFY changed)
     Q_PROPERTY(bool available READ available NOTIFY changed)
@@ -43,6 +44,7 @@ public:
     QString latestVersion() const { return m_latestVersion; }
     QString releaseNotes() const { return m_releaseNotes; }
     QString statusText() const { return m_status; }
+    bool statusIsForDownload() const { return m_statusIsForDownload; }
     bool busy() const { return m_checking || m_downloading; }
     bool downloading() const { return m_downloading; }
     bool available() const { return m_available; }
@@ -80,6 +82,7 @@ private:
     bool m_downloading = false;
     bool m_available = false;
     QString m_status;
+    bool m_statusIsForDownload = false;
     QString m_releaseTag;
     QString m_latestVersion;
     QString m_releaseNotes;

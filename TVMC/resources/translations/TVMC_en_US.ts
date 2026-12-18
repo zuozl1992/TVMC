@@ -156,12 +156,12 @@
         <translation>CSV Files (*.csv)</translation>
     </message>
     <message>
-        <source>软件更新</source>
-        <translation>Software Update</translation>
+        <source>最新版本：%1</source>
+        <translation>Latest version: %1</translation>
     </message>
     <message>
-        <source>当前版本：%1</source>
-        <translation>Current version: %1</translation>
+        <source>检查更新</source>
+        <translation>Check for Updates</translation>
     </message>
     <message>
         <source>下载进度：%1%</source>
@@ -822,22 +822,6 @@ Scan IPTV streaming URLs in batches.
         <translation>Test</translation>
     </message>
     <message>
-        <source>软件更新</source>
-        <translation>Software Update</translation>
-    </message>
-    <message>
-        <source>当前版本：%1</source>
-        <translation>Current version: %1</translation>
-    </message>
-    <message>
-        <source>检查更新</source>
-        <translation>Check for Updates</translation>
-    </message>
-    <message>
-        <source>查看更新</source>
-        <translation>View Update</translation>
-    </message>
-    <message>
         <source>导入成功，共导入 %1 条记录。是否开始检查导入频道？</source>
         <translation>Import successful: %1 records imported. Start checking the imported channels?</translation>
     </message>
@@ -1480,10 +1464,6 @@ Manage server URLs and export settings.
 <context>
     <name>Iptv::Network::UpdateService</name>
     <message>
-        <source>尚未检查更新</source>
-        <translation>Updates not checked yet</translation>
-    </message>
-    <message>
         <source>更新请求超时，请重试。</source>
         <translation>The update request timed out. Please try again.</translation>
     </message>
@@ -1510,10 +1490,6 @@ Manage server URLs and export settings.
     <message>
         <source>远程发行版不是有效的正式版本。</source>
         <translation>The remote release is not a valid stable version.</translation>
-    </message>
-    <message>
-        <source>当前已是最新版本（%1）。</source>
-        <translation>You are up to date (%1).</translation>
     </message>
     <message>
         <source>新版本尚未提供 update.json 更新清单。</source>

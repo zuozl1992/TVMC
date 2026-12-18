@@ -66,6 +66,7 @@ class TestFileDialogs : public QObject
 
 public slots:
     void recordOpenedFolder(const QUrl &url) { m_openedFolders.append(url); }
+    void recordOpenedReleasePage(const QUrl &url) { m_openedReleasePage = url; }
 
 private slots:
     void initTestCase()
@@ -78,7 +79,9 @@ private slots:
     void init()
     {
         m_openedFolders.clear();
+        m_openedReleasePage.clear();
         QDesktopServices::setUrlHandler("file", this, "recordOpenedFolder");
+        QDesktopServices::setUrlHandler("https", this, "recordOpenedReleasePage");
         m_temp = std::make_unique<QTemporaryDir>();
         QVERIFY(m_temp->isValid());
         const QString config = m_temp->filePath("config.ini");
@@ -138,6 +141,7 @@ private slots:
             if (probe) QTRY_VERIFY_WITH_TIMEOUT(!probe->isRunning(), 45000);
         }
         QDesktopServices::unsetUrlHandler("file");
+        QDesktopServices::unsetUrlHandler("https");
         m_root = nullptr;
         m_engine.reset();
         m_language.reset();
@@ -159,25 +163,102 @@ private slots:
     void updateInterface()
     {
         QFETCH(bool, english);
-        QObject *dialog = qmlObject(m_root, "updateDialog");
-        QVERIFY(dialog);
-        QObject *check = m_root->findChild<QObject *>("checkUpdateButton");
-        QObject *download = dialog->findChild<QObject *>("downloadUpdateButton");
-        QVERIFY(check); QVERIFY(download);
-        QCOMPARE(dialog->property("title").toString(),
-                 english ? QStringLiteral("Software Update") : QStringLiteral("软件更新"));
-        QVERIFY(QMetaObject::invokeMethod(check, "clicked"));
-        QTRY_VERIFY(m_updater->available());
+        QObject *dialog = qmlObject(m_root, "aboutDialog");
+        QObject *about = m_root->findChild<QObject *>("aboutButton");
+        QVERIFY(dialog); QVERIFY(about);
+        QObject *badge = about->findChild<QObject *>("updateBadge");
+        auto *row = dialog->findChild<QQuickItem *>("softwareVersionRow");
+        QVERIFY(badge); QVERIFY(row);
+        auto *current = row->findChild<QQuickItem *>("currentVersionLink");
+        auto *latest = row->findChild<QQuickItem *>("latestVersionLabel");
+        auto *progress = row->findChild<QQuickItem *>("updateDownloadProgress");
+        auto *downloadStatus = row->findChild<QQuickItem *>("downloadStatusLabel");
+        auto *check = row->findChild<QQuickItem *>("checkUpdateButton");
+        auto *download = row->findChild<QQuickItem *>("downloadUpdateButton");
+        auto *status = dialog->findChild<QQuickItem *>("updateStatusLabel");
+        QVERIFY(current); QVERIFY(latest); QVERIFY(progress); QVERIFY(check); QVERIFY(download);
+        QVERIFY(status); QVERIFY(downloadStatus);
+        QVERIFY(m_updater->statusText().isEmpty());
+        QVERIFY(!status->isVisible());
+        const QString checkButtonText = english ? QStringLiteral("Check for Updates") : QStringLiteral("检查更新");
+        QCOMPARE(check->property("text").toString(), checkButtonText);
+        QVERIFY(!badge->property("visible").toBool());
+
+        // The startup check only marks About. The dialog opens when the user selects it.
+        m_updateFixture->manifest["version"] = QStringLiteral("2.4");
+        m_updateFixture->sync();
+        m_updater->checkForUpdates();
+        QTRY_VERIFY(badge->property("visible").toBool());
+        QVERIFY(!dialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(about, "clicked"));
         QTRY_VERIFY(dialog->property("visible").toBool());
-        QVERIFY(download->property("visible").toBool());
+
+        const QString releasePage = QStringLiteral("https://gitcode.com/zuozl/TVMC/releases");
+        QCOMPARE(current->property("text").toString(),
+                 QStringLiteral("<a href=\"%1\">v%2</a>").arg(releasePage, m_updater->currentVersion()));
+        QVERIFY(QMetaObject::invokeMethod(current, "linkActivated", Q_ARG(QString, releasePage)));
+        QCOMPARE(m_openedReleasePage, QUrl(releasePage));
+
+        QVERIFY(QMetaObject::invokeMethod(check, "clicked"));
+        QCOMPARE(check->property("text").toString(),
+                 english ? QStringLiteral("Checking for updates…") : QStringLiteral("正在检查更新…"));
+        QVERIFY(!check->isEnabled());
+        QVERIFY(!status->isVisible());
+        QTRY_VERIFY(m_updater->available());
+        QCOMPARE(check->property("text").toString(), checkButtonText);
+        QVERIFY(check->isEnabled());
+        QVERIFY(latest->isVisible());
+        QCOMPARE(latest->property("text").toString(),
+                 english ? QStringLiteral("Latest version: 2.4.0") : QStringLiteral("最新版本：2.4.0"));
+        QVERIFY(status->isVisible());
+        QVERIFY(download->isVisible());
+        QVERIFY(!progress->isVisible());
         QCOMPARE(download->property("text").toString(),
                  english ? QStringLiteral("Download Update") : QStringLiteral("下载更新"));
+        QTRY_VERIFY(current->x() < latest->x() && latest->x() < check->x());
+        QTRY_COMPARE(download->x() + download->width(), row->width());
+
+        // A bad package must replace the progress bar with the error and allow a retry.
+        auto &packageResponse = m_updateFixture->routes["/macos.dmg"];
+        packageResponse.body[0] = 'X';
         QVERIFY(QMetaObject::invokeMethod(download, "clicked"));
+        QVERIFY(progress->isVisible());
+        QVERIFY(!status->isVisible());
+        QVERIFY(!downloadStatus->isVisible());
+        QTRY_VERIFY(!m_updater->busy());
+        QVERIFY(!progress->isVisible());
+        QVERIFY(!status->isVisible());
+        QVERIFY(downloadStatus->isVisible());
+        QVERIFY(downloadStatus->property("text").toString().contains("SHA-256"));
+        QVERIFY(download->isVisible());
+
+        packageResponse.body = m_updateFixture->macBytes;
+        QVERIFY(QMetaObject::invokeMethod(download, "clicked"));
+        QVERIFY(progress->isVisible());
+        QVERIFY(!downloadStatus->isVisible());
         QTRY_VERIFY(!m_updater->busy());
         QVERIFY2(!m_updater->downloadedFile().isEmpty(), qPrintable(m_updater->statusText()));
         QCOMPARE(m_openedFolders, QList<QUrl>{QUrl::fromLocalFile(QFileInfo(m_updater->downloadedFile()).absolutePath())});
-        QVERIFY(!download->property("visible").toBool());
+        QVERIFY(!download->isVisible());
+        QVERIFY(!progress->isVisible());
+        QVERIFY(!status->isVisible());
+        QVERIFY(downloadStatus->isVisible());
+        QCOMPARE(downloadStatus->property("text").toString(), m_updater->statusText());
+        QVERIFY(!m_updater->statusText().isEmpty());
+        QVERIFY(badge->property("visible").toBool());
         QVERIFY(QDir(QFileInfo(m_updater->downloadedFile()).absolutePath()).removeRecursively());
+
+        m_updateFixture->release["tag_name"] = m_updater->currentVersion();
+        m_updateFixture->sync();
+        QVERIFY(QMetaObject::invokeMethod(check, "clicked"));
+        QTRY_VERIFY(!m_updater->busy());
+        QVERIFY(!status->isVisible());
+        QVERIFY(downloadStatus->property("text").toString().isEmpty());
+        QVERIFY(latest->isVisible());
+        QCOMPARE(latest->property("text").toString(),
+                 english ? QStringLiteral("Latest version: 2.3.0") : QStringLiteral("最新版本：2.3.0"));
+        QVERIFY(!badge->property("visible").toBool());
+        QVERIFY(dialog->property("visible").toBool());
         QVERIFY2(m_warnings.isEmpty(), qPrintable(m_warnings.join('\n')));
     }
 
@@ -1084,6 +1165,7 @@ private slots:
 
 private:
     QList<QUrl> m_openedFolders;
+    QUrl m_openedReleasePage;
     std::unique_ptr<QTranslator> m_englishTranslator;
     std::unique_ptr<QTemporaryDir> m_temp;
     std::unique_ptr<Iptv::Ui::ManagerBackend> m_backend;
