@@ -31,7 +31,7 @@ public:
     bool findVideoStream();
 
     /** @brief 解码一个关键帧 */
-    bool decodeKeyFrame();
+    bool decodeKeyFrame(bool confirmAfterFcc = false);
 
     /** @brief 获取流媒体信息 */
     StreamInfo streamInfo() const;
@@ -53,6 +53,7 @@ public:
 private:
     static int interruptCallback(void *opaque);
     void freeFrameData();
+    bool convertPreview(AVFrame *frame, int hlg);
     bool fail(int code, const QString &stage);
 
     AVFormatContext *m_formatCtx = nullptr;  ///< 格式上下文
@@ -69,6 +70,7 @@ private:
     qint64 m_streamInfoTimeMs = 0;
     std::function<bool()> m_interrupted;
     QElapsedTimer m_phaseTimer;
+    QElapsedTimer m_fccConfirmTimer;
     bool m_phaseTimedOut = false;
 };
 

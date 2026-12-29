@@ -6,6 +6,8 @@ add_library(iptv_core STATIC
     config/configkeys.h
     catchup_template.h
     catchup_template.cpp
+    fcc_url.h
+    fcc_url.cpp
     logging/logmanager.h
     logging/logmanager.cpp
     logging/logcategories.h

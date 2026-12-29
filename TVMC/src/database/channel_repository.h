@@ -5,6 +5,7 @@
 #include <QSqlQueryModel>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 namespace Iptv::Database {
 
@@ -33,6 +34,9 @@ public:
      *  @param name 频道名称
      *  @return 频道ID，不存在返回-1 */
     int findIdByName(const QString &name);
+
+    /** @brief 按完整匹配、前缀匹配、包含匹配的顺序返回频道名称 */
+    QStringList searchNames(const QString &text, int limit);
 
     /** @brief 更新频道信息 */
     bool updateChannel(int id, const TvChannel &channel);

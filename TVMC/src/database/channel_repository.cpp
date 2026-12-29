@@ -49,6 +49,32 @@ int ChannelRepository::findIdByName(const QString &name)
     return -1;
 }
 
+QStringList ChannelRepository::searchNames(const QString &text, int limit)
+{
+    const QString needle = text.trimmed();
+    if (needle.isEmpty() || limit <= 0 || !m_db || !m_db->isOpen())
+        return {};
+
+    QSqlQuery query(*m_db);
+    // instr treats '%' and '_' as part of the name rather than wildcards.
+    query.prepare("SELECT name FROM ("
+                  "  SELECT name, instr(lower(name), lower(:needle)) AS match_position FROM tv_info"
+                  ") WHERE match_position > 0 "
+                  "ORDER BY CASE WHEN name = :needle THEN 0 WHEN lower(name) = lower(:needle) THEN 1 "
+                  "              WHEN match_position = 1 THEN 2 ELSE 3 END, "
+                  "length(name), name COLLATE NOCASE, name LIMIT :limit");
+    query.bindValue(":needle", needle);
+    query.bindValue(":limit", limit);
+    if (!query.exec()) {
+        qWarning() << "Failed to match channel names:" << query.lastError().text();
+        return {};
+    }
+    QStringList names;
+    while (query.next())
+        names.append(query.value(0).toString());
+    return names;
+}
+
 bool ChannelRepository::updateChannel(int id, const TvChannel &channel)
 {
     QSqlQuery query(*m_db);

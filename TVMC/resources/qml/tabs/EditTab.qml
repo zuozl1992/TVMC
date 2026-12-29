@@ -7,10 +7,12 @@ Item {
     id: editTab
 
     property var channelData: []
+    property string searchText: ""
+    readonly property var filteredChannels: filterChannels(channelData, searchText)
     property int selectedRow: -1
     property int currentPage: 0
     property int pageSize: 50
-    property int totalRecords: channelData.length
+    property int totalRecords: filteredChannels.length
     property int totalPages: Math.ceil(totalRecords / pageSize)
 
     Dialog {
@@ -44,11 +46,9 @@ Item {
 
     function refreshData() {
         var page = currentPage
-        channelData = backend.getChannelData()
         selectedRow = -1
-        sortData()
+        sortData(backend.getChannelData())
         currentPage = Math.min(page, Math.max(0, totalPages - 1))
-        listView.model = getPageData()
     }
 
     function saveField(channel, field, value) {
@@ -84,11 +84,13 @@ Item {
             sortColumn = col
             sortAscending = true
         }
-        sortData()
+        selectedRow = -1
+        currentPage = 0
+        sortData(channelData)
     }
 
-    function sortData() {
-        channelData.sort(function(a, b) {
+    function sortData(rows) {
+        channelData = rows.slice().sort(function(a, b) {
             var va, vb
             switch(sortColumn) {
             case 0: va = a.channelId || ""; vb = b.channelId || ""; break;
@@ -106,8 +108,23 @@ Item {
             var cmp = va.localeCompare(vb)
             return sortAscending ? cmp : -cmp
         })
+    }
+
+    function filterChannels(rows, keyword) {
+        if (!keyword) return rows
+        return rows.filter(function(row) {
+            return [row.channelId, row.name, row.describe].some(function(value) {
+                return (value || "").toLowerCase().includes(keyword)
+            })
+        })
+    }
+
+    function applySearch() {
+        var keyword = searchField.text.trim().toLowerCase()
+        if (searchText === keyword) return
+        selectedRow = -1
         currentPage = 0
-        listView.model = getPageData()
+        searchText = keyword
     }
 
     //获取排序指示符
@@ -119,17 +136,51 @@ Item {
     //获取当前页数据
     function getPageData() {
         var start = currentPage * pageSize
-        var end = Math.min(start + pageSize, totalRecords)
-        var result = []
-        for (var i = start; i < end; i++) {
-            result.push(channelData[i])
-        }
-        return result
+        return filteredChannels.slice(start, start + pageSize)
+    }
+
+    Timer {
+        id: searchTimer
+        interval: 180
+        onTriggered: editTab.applySearch()
     }
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 4
+
+        RowLayout {
+            Layout.fillWidth: true
+
+            TextField {
+                id: searchField
+                objectName: "channelSearchField"
+                Layout.fillWidth: true
+                Layout.preferredHeight: clearButton.implicitHeight - clearButton.topInset - clearButton.bottomInset
+                Layout.alignment: Qt.AlignVCenter
+                topPadding: 2
+                bottomPadding: 2
+                font.pixelSize: 12
+                placeholderText: qsTr("搜索频道名称、ID 或描述")
+                onTextEdited: searchTimer.restart()
+                onAccepted: {
+                    searchTimer.stop()
+                    editTab.applySearch()
+                }
+            }
+
+            IptvButton {
+                id: clearButton
+                text: qsTr("清空搜索")
+                font.pixelSize: 12
+                enabled: searchField.text.length > 0
+                onClicked: {
+                    searchTimer.stop()
+                    searchField.clear()
+                    editTab.applySearch()
+                }
+            }
+        }
 
         //工具栏
         RowLayout {
@@ -137,7 +188,8 @@ Item {
             Layout.preferredHeight: 36
 
             Label {
-                text: qsTr("共 %1 条记录").arg(totalRecords)
+                text: searchText ? qsTr("%1 / %2 条记录").arg(totalRecords).arg(channelData.length)
+                                 : qsTr("共 %1 条记录").arg(totalRecords)
                 font.pixelSize: 12
             }
             Item { Layout.fillWidth: true }
@@ -149,24 +201,18 @@ Item {
                 IptvButton {
                     text: qsTr("上一页")
                     enabled: currentPage > 0
-                    onClicked: {
-                        currentPage--
-                        listView.model = getPageData()
-                    }
+                    onClicked: currentPage--
                 }
 
                 Label {
-                    text: qsTr("第 %1/%2 页").arg(currentPage + 1).arg(totalPages)
+                    text: qsTr("第 %1/%2 页").arg(totalPages ? currentPage + 1 : 0).arg(totalPages)
                     font.pixelSize: 12
                 }
 
                 IptvButton {
                     text: qsTr("下一页")
                     enabled: currentPage < totalPages - 1
-                    onClicked: {
-                        currentPage++
-                        listView.model = getPageData()
-                    }
+                    onClicked: currentPage++
                 }
             }
 
@@ -244,6 +290,13 @@ Item {
                     model: getPageData()
                     boundsBehavior: Flickable.StopAtBounds
                     flickableDirection: Flickable.VerticalFlick
+
+                    Label {
+                        anchors.centerIn: parent
+                        visible: totalRecords === 0 && searchText !== ""
+                        text: qsTr("没有符合条件的记录")
+                        font.pixelSize: 12
+                    }
 
                     delegate: Rectangle {
                         width: listView.width

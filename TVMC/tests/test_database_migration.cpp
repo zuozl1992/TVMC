@@ -70,7 +70,7 @@ private slots:
     {
         DatabaseManager manager(path());
         QVERIFY(manager.open());
-        QCOMPARE(SchemaManager::currentVersion(*manager.database()), 5);
+        QCOMPARE(SchemaManager::currentVersion(*manager.database()), 6);
         QSqlQuery query(*manager.database());
         QVERIFY(query.exec("SELECT COUNT(*) FROM source_type"));
         QVERIFY(query.next());
@@ -99,6 +99,43 @@ private slots:
         QCOMPARE(query.value(0).toInt(), 0);
     }
 
+    void upgradingFromVersionFiveLeavesFccEmpty()
+    {
+        DatabaseManager manager(path());
+        QVERIFY(manager.open());
+        {
+            QSqlQuery query(*manager.database());
+            QVERIFY(query.exec("ALTER TABLE tv_source_info DROP COLUMN fcc"));
+            QVERIFY(query.exec("PRAGMA user_version = 5"));
+            QVERIFY(query.exec("INSERT INTO tv_info (id, name) VALUES (1, '旧频道')"));
+            QVERIFY(query.exec("INSERT INTO tv_source_info "
+                               "(tv_id, source_url, source_url_converted, catchup_enabled, hlg, last_check_date) "
+                               "VALUES (1, 'udp://239.1.1.1:8000', 1, 1, 1, '2026-12-10')"));
+        }
+        manager.close();
+        QVERIFY(manager.open());
+        QCOMPARE(SchemaManager::currentVersion(*manager.database()), 6);
+        {
+            QSqlQuery query(*manager.database());
+            QVERIFY(query.exec("SELECT source_url, source_url_converted, catchup_enabled, hlg, fcc "
+                               "FROM tv_source_info"));
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toString(), QStringLiteral("udp://239.1.1.1:8000"));
+            QCOMPARE(query.value(1).toInt(), 1);
+            QCOMPARE(query.value(2).toInt(), 1);
+            QCOMPARE(query.value(3).toInt(), 1);
+            QVERIFY(query.isNull(4));
+            query.finish();
+            QVERIFY(query.exec("UPDATE tv_source_info SET fcc = 'fcc.example:15970'"));
+        }
+        manager.close();
+        QVERIFY(manager.open());
+        QSqlQuery saved(*manager.database());
+        QVERIFY(saved.exec("SELECT fcc FROM tv_source_info"));
+        QVERIFY(saved.next());
+        QCOMPARE(saved.value(0).toString(), QStringLiteral("fcc.example:15970"));
+    }
+
     void openingLegacyDatabasePreservesData_data()
     {
         QTest::addColumn<bool>("withHlg");
@@ -113,7 +150,7 @@ private slots:
         m_fixture.close();
         DatabaseManager manager(path());
         QVERIFY(manager.open());
-        QCOMPARE(SchemaManager::currentVersion(*manager.database()), 5);
+        QCOMPARE(SchemaManager::currentVersion(*manager.database()), 6);
         {
             QSqlQuery query(*manager.database());
             QVERIFY(query.exec("SELECT s.id, s.tv_id, s.width, s.height, s.fps, "
@@ -265,7 +302,7 @@ private slots:
         QVERIFY(QFile::setPermissions(path(), QFile::ReadOwner | QFile::WriteOwner));
         DatabaseManager manager(path());
         QVERIFY(manager.open());
-        QCOMPARE(SchemaManager::currentVersion(*manager.database()), 5);
+        QCOMPARE(SchemaManager::currentVersion(*manager.database()), 6);
         QVERIFY(!manager.database()->record("tv_source_info").contains("ip"));
         QVERIFY(!manager.database()->record("tv_source_info").contains("port"));
         QSqlQuery query(*manager.database());

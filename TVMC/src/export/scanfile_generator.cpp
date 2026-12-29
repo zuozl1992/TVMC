@@ -15,25 +15,22 @@ bool ScanFileGenerator::generate(const QString &path, const QStringList &testUrl
     }
     
     QTextStream stream(&file);
-    
+    const QString prefix = opts.urlPrefix + '/' + opts.urlType + '/';
+    const QString fcc = Core::FccUrl::queryItem(
+        Core::FccUrl::effectiveEndpoint(opts.fccEnabled, opts.fccUrl, {}));
+    // '#' inside a scan template such as {8000#8008} separates values.
+    const QString suffix = fcc.isEmpty() ? QString() : '?' + fcc;
+
     //写入测试频道URL
     for (const QString &ip : testUrls) {
-        stream << opts.urlPrefix << "/" << opts.urlType << "/" << ip;
-        if (opts.fccEnabled && !opts.fccUrl.isEmpty()) {
-            stream << "?fcc=" << opts.fccUrl;
-        }
         // QFile is opened in text mode; writing LF lets Qt produce the
         // platform-native line ending without doubling CR on Windows.
-        stream << '\n';
+        stream << prefix << ip << suffix << '\n';
     }
     
     //写入待扫描的IP地址
     for (const QString &ip : scanIps) {
-        stream << opts.urlPrefix << "/" << opts.urlType << "/" << ip;
-        if (opts.fccEnabled && !opts.fccUrl.isEmpty()) {
-            stream << "?fcc=" << opts.fccUrl;
-        }
-        stream << '\n';
+        stream << prefix << ip << suffix << '\n';
     }
     
     file.close();

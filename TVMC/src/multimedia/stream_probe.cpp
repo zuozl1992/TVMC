@@ -1,4 +1,5 @@
 #include "stream_probe.h"
+#include "core/fcc_url.h"
 #include "video_decoder.h"
 #include "ffmpeg_utils.h"
 
@@ -119,7 +120,7 @@ void StreamProbe::run()
     //解码关键帧
     QElapsedTimer decodeTimer;
     decodeTimer.start();
-    if (!decoder.decodeKeyFrame()) {
+    if (!decoder.decodeKeyFrame(!Core::FccUrl::value(m_url).isEmpty())) {
         logFailure(decoder.lastErrorStage(), decoder.lastError(), false, decodeTimer.elapsed());
         emit probeFailed(isInterruptionRequested() ? tr("检查已取消")
                          : expired() || decoder.lastError() == AVERROR(ETIMEDOUT)

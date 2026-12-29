@@ -2,6 +2,7 @@
 #include "multimedia/stream_probe.h"
 #include "database/source_repository.h"
 #include "database/channel_repository.h"
+#include "core/fcc_url.h"
 
 #include <QDebug>
 #include <QUrl>
@@ -32,8 +33,8 @@ QJsonArray CheckService::loadCheckList(bool normalType, int order)
 }
 
 QString CheckService::buildUrl(const QString &sourceUrl, bool converted,
-                               const QString &proxyUrl, bool fccEnabled,
-                               const QString &fccUrl, QString *error)
+                               const QString &proxyUrl, const QString &fccEndpoint,
+                               QString *error)
 {
     if (error) error->clear();
     // 直连时不改写路径、查询参数或 FCC，即使全局启用了 FCC。
@@ -62,18 +63,8 @@ QString CheckService::buildUrl(const QString &sourceUrl, bool converted,
     while (prefix.endsWith('/')) prefix.chop(1);
 
     // 保留原地址已编码的路径和查询参数，不解码后重新编码。
-    QString result = prefix + '/' + scheme + '/'
-        + sourceUrl.mid(sourceUrl.indexOf("://") + 3);
-    if (fccEnabled && !fccUrl.trimmed().isEmpty()) {
-        const int fragment = result.indexOf('#');
-        const int end = fragment < 0 ? result.size() : fragment;
-        const QString address = result.left(end);
-        const QString separator = !address.contains('?') ? "?"
-            : (address.endsWith('?') || address.endsWith('&')) ? "" : "&";
-        result.insert(end, separator + "fcc="
-                      + QString::fromLatin1(QUrl::toPercentEncoding(fccUrl.trimmed(), ":[]")));
-    }
-    return result;
+    return Core::FccUrl::withFcc(prefix + '/' + scheme + '/'
+        + sourceUrl.mid(sourceUrl.indexOf("://") + 3), fccEndpoint);
 }
 
 void CheckService::startCheck(const QJsonObject &source, const QString &url)

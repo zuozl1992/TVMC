@@ -1080,13 +1080,118 @@ private slots:
         QVERIFY(!remaining.next());
     }
 
+    void checkFccUsesSharedOrSourceSettings()
+    {
+        QFile video(QFINDTESTDATA("fixtures/channel_check.ts"));
+        QVERIFY(video.open(QIODevice::ReadOnly));
+        const QByteArray bytes = video.readAll();
+        const QString base = QStringLiteral("http://127.0.0.1:%1").arg(m_updateFixture->server.serverPort());
+        const QString first = QStringLiteral("/udp/239.1.1.1:8000");
+        const QString second = QStringLiteral("/udp/239.1.1.2:8000");
+        const QString storedFcc = QStringLiteral("original.example:15970");
+        const QString editedFcc = QStringLiteral("edited.example:15971");
+        const QString sharedFcc = QStringLiteral("shared.example:15972");
+        for (const auto &suffix : {QString(), "?fcc=" + storedFcc, "?fcc=" + editedFcc, "?fcc=" + sharedFcc})
+            m_updateFixture->routes[first + suffix] = {bytes};
+        m_updateFixture->routes[second] = {bytes};
+
+        QFile imported(m_temp->filePath("fcc.mc"));
+        QVERIFY(imported.open(QIODevice::WriteOnly));
+        imported.write((QStringLiteral("First TS 64x48(25),") + base + first + "?fcc=" + storedFcc + '\n'
+                        + QStringLiteral("Second TS 64x48(25),") + base + second + '\n').toUtf8());
+        imported.close();
+        QCOMPARE(m_backend->runImport(imported.fileName()), 2);
+        m_backend->setHttpUrl(base);
+        m_backend->setFccEnabled(false);
+
+        QObject *tabs = qmlObject(m_root, "tabBar");
+        QVERIFY(tabs);
+        tabs->setProperty("currentIndex", 2);
+        auto *field = m_root->findChild<QQuickItem *>("checkFccField");
+        auto *fields = m_root->findChild<QQuickItem *>("checkFieldsScroll");
+        auto *progress = m_root->findChild<QQuickItem *>("checkProgressRow");
+        QObject *next = m_root->findChild<QObject *>("nextCheckButton");
+        QObject *dialog = m_root->findChild<QObject *>("confirmCheckChangeDialog");
+        QVERIFY(field && fields && progress && next && dialog);
+        QSignalSpy failed(m_backend.get(), &Iptv::Ui::ManagerBackend::streamCheckFailed);
+
+        m_backend->startCheck(false, true);
+        QTRY_VERIFY_WITH_TIMEOUT(!m_backend->isChecking(), 10000);
+        QCOMPARE(failed.size(), 0);
+        QCOMPARE(m_updateFixture->requests.last(), first + "?fcc=" + storedFcc);
+        QCOMPARE(field->property("text").toString(), storedFcc);
+        QTRY_VERIFY(progress->height() > 0);
+        QVERIFY(fields->mapToScene(QPointF(0, fields->height())).y() <= progress->mapToScene({}).y());
+
+        auto *address = qobject_cast<QQuickItem *>(qmlObject(m_root, "checkAddressScroll"));
+        auto *logo = qobject_cast<QQuickItem *>(qmlObject(m_root, "lbLogo"));
+        QVERIFY(address && logo && logo->parentItem());
+        m_backend->setCheckFcc(QString(2048, 'x') + ":15970");
+        QTRY_VERIFY(address->property("contentHeight").toReal() > address->height());
+        QVERIFY(address->height() > 0 && address->height() <= 56);
+        auto *logoBox = logo->parentItem();
+        QVERIFY(logoBox->height() > 0 && logoBox->height() <= 56);
+        QCOMPARE(logoBox->width() * 4, logoBox->height() * 9);
+        QVERIFY(logoBox->mapToScene(QPointF(0, logoBox->height())).y() <= fields->mapToScene({}).y());
+        m_backend->setCheckFcc(storedFcc);
+
+        field->setProperty("text", editedFcc);
+        QVERIFY(QMetaObject::invokeMethod(field, "textEdited"));
+        QVERIFY(m_backend->checkFccChangedFromSaved());
+        m_backend->recheck();
+        QTRY_VERIFY_WITH_TIMEOUT(!m_backend->isChecking(), 10000);
+        QCOMPARE(m_updateFixture->requests.last(), first + "?fcc=" + editedFcc);
+        const auto verifyFcc = [](const QString &expected) {
+            QSqlQuery query;
+            QVERIFY(query.exec("SELECT fcc FROM tv_source_info WHERE source_url = 'udp://239.1.1.1:8000'"));
+            QVERIFY(query.next());
+            if (expected.isEmpty()) QVERIFY(query.isNull(0));
+            else QCOMPARE(query.value(0).toString(), expected);
+        };
+        verifyFcc(storedFcc);
+
+        m_backend->setFccUrl(sharedFcc);
+        m_backend->setFccEnabled(true);
+        m_backend->recheck();
+        QTRY_VERIFY_WITH_TIMEOUT(!m_backend->isChecking(), 10000);
+        QCOMPARE(m_updateFixture->requests.last(), first + "?fcc=" + sharedFcc);
+        m_backend->setFccUrl({});
+        m_backend->recheck();
+        QTRY_VERIFY_WITH_TIMEOUT(!m_backend->isChecking(), 10000);
+        QCOMPARE(m_updateFixture->requests.last(), first);
+        QCOMPARE(m_backend->checkFcc(), editedFcc);
+        m_backend->setFccEnabled(false);
+        QCOMPARE(m_backend->checkUrl(), base + first + "?fcc=" + editedFcc);
+
+        QVERIFY(QMetaObject::invokeMethod(next, "clicked"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(m_backend->checkIndex(), 0);
+        auto *save = m_root->findChild<QObject *>("saveCheckChangesButton");
+        QVERIFY(save);
+        QVERIFY(QMetaObject::invokeMethod(save, "click"));
+        QTRY_COMPARE(m_backend->checkIndex(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(!m_backend->isChecking(), 10000);
+        QCOMPARE(m_updateFixture->requests.last(), second);
+        verifyFcc(editedFcc);
+
+        m_backend->prevCheck();
+        QTRY_VERIFY_WITH_TIMEOUT(!m_backend->isChecking(), 10000);
+        QCOMPARE(m_backend->checkFcc(), editedFcc);
+        m_backend->setCheckFcc({});
+        QVERIFY(m_backend->submitCheck());
+        verifyFcc({});
+        QVERIFY(!m_backend->checkFccChangedFromSaved());
+        QCOMPARE(failed.size(), 0);
+        QVERIFY2(bindingLoops().isEmpty(), qPrintable(bindingLoops().join('\n')));
+    }
+
     void catchupPreviewPreservesLiveFields()
     {
         QFile video(QFINDTESTDATA("fixtures/channel_check.ts"));
         QVERIFY(video.open(QIODevice::ReadOnly));
         const QByteArray bytes = video.readAll();
         const QString base = QStringLiteral("http://127.0.0.1:%1").arg(m_updateFixture->server.serverPort());
-        const QString path = "/PLTV/3/224/3221225530/index.m3u8?token=a%2Bb";
+        const QString path = "/PLTV/3/224/3221225530/index.m3u8?token=a%2Bb&fcc=original";
         m_updateFixture->routes[path] = {bytes};
         const QString format = "yyyyMMddHHmmss";
         const QString query = "?playseek=${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}";
@@ -1408,6 +1513,73 @@ private slots:
         QFETCH(QUrl, url);
         QFETCH(QString, expected);
         QCOMPARE(m_filePaths.toLocalFile(url), expected);
+    }
+
+    void checkNameMatchesExistingChannels()
+    {
+        QFile video(QFINDTESTDATA("fixtures/channel_check.ts"));
+        QVERIFY(video.open(QIODevice::ReadOnly));
+        const QString url = QStringLiteral("http://127.0.0.1:%1/live.ts").arg(m_updateFixture->server.serverPort());
+        m_updateFixture->routes["/live.ts"] = {video.readAll()};
+        QFile input(m_temp->filePath("channel.mc"));
+        QVERIFY(input.open(QIODevice::WriteOnly));
+        input.write((QStringLiteral("待整理 TS 64x48(25),") + url + '\n').toUtf8());
+        input.close();
+        QCOMPARE(m_backend->runImport(input.fileName()), 1);
+        QSqlQuery query;
+        QVERIFY(query.exec("INSERT INTO tv_info (id, name) VALUES "
+                           "(10, '地方CCTV'), (11, 'CCTV2'), (12, 'CCTV1'), (13, 'CCTV_3'), (14, '央视综合')"));
+        QCOMPARE(m_backend->matchChannelNames(QStringLiteral(" cctv ")),
+                 (QStringList{"CCTV1", "CCTV2", "CCTV_3", "地方CCTV"}));
+        QCOMPARE(m_backend->matchChannelNames(QStringLiteral("_")), (QStringList{"CCTV_3"}));
+        QCOMPARE(m_backend->matchChannelNames(QStringLiteral("央视")), (QStringList{"央视综合"}));
+        QVERIFY(m_backend->matchChannelNames(QStringLiteral("%")).isEmpty());
+
+        QObject *tabs = qmlObject(m_root, "tabBar");
+        QObject *check = qmlObject(m_root, "checkTab");
+        QVERIFY(tabs && check);
+        tabs->setProperty("currentIndex", 2);
+        auto *field = qobject_cast<QQuickItem *>(qmlObject(check, "leCheckName"));
+        auto *window = qobject_cast<QQuickWindow *>(m_root);
+        QObject *matches = qmlObject(check, "nameMatches");
+        QObject *choices = qmlObject(check, "nameChoices");
+        QVERIFY(field && window && matches && choices);
+        m_backend->startCheck(false, true);
+        QTRY_VERIFY_WITH_TIMEOUT(!m_backend->isChecking(), 10000);
+        field->forceActiveFocus();
+        const auto typePrefix = [&]() {
+            QVERIFY(QMetaObject::invokeMethod(field, "selectAll"));
+            for (const auto key : {Qt::Key_C, Qt::Key_C, Qt::Key_T, Qt::Key_V})
+                QTest::keyClick(window, key);
+        };
+
+        typePrefix();
+        QTRY_VERIFY(matches->property("opened").toBool());
+        QCOMPARE(choices->property("count").toInt(), 4);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(m_backend->checkName(), QStringLiteral("CCTV1"));
+        QTRY_VERIFY(!matches->property("visible").toBool());
+
+        typePrefix();
+        QTRY_VERIFY(matches->property("opened").toBool());
+        QQmlExpression secondChoice(qmlContext(choices), choices, "itemAtIndex(1)");
+        auto *candidate = qobject_cast<QQuickItem *>(secondChoice.evaluate().value<QObject *>());
+        QVERIFY(candidate);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          candidate->mapToScene(QPointF(candidate->width() / 2, candidate->height() / 2)).toPoint());
+        QCOMPARE(m_backend->checkName(), QStringLiteral("CCTV2"));
+        QTRY_VERIFY(!matches->property("visible").toBool());
+        QVERIFY(query.exec("SELECT c.name FROM tv_source_info s JOIN tv_info c ON s.tv_id = c.id"));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toString(), QStringLiteral("待整理"));
+        query.finish();
+
+        QVERIFY(m_backend->submitCheck());
+        QVERIFY(query.exec("SELECT tv_id FROM tv_source_info"));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toInt(), 11);
+        QVERIFY2(bindingLoops().isEmpty(), qPrintable(bindingLoops().join('\n')));
     }
 
     void checkTextUpdatesDoNotLoop()

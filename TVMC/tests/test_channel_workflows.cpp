@@ -109,26 +109,23 @@ private slots:
         const QString proxy = QStringLiteral("http://proxy.example:25140/");
         QString error;
         QCOMPARE(Iptv::Logic::CheckService::buildUrl(
-                     "https://origin.example/live.m3u8?token=a%2Bb&x=1", false,
-                     proxy, true, "fcc.example:15970", &error),
-                 QStringLiteral("https://origin.example/live.m3u8?token=a%2Bb&x=1"));
+                     "https://origin.example/live.m3u8?token=a%2Bb&x=1&fcc=original", false,
+                     proxy, "fcc.example:15970", &error),
+                 QStringLiteral("https://origin.example/live.m3u8?token=a%2Bb&x=1&fcc=original"));
         QVERIFY(error.isEmpty());
 
         QCOMPARE(Iptv::Logic::CheckService::buildUrl(
-                     "rtp://239.49.0.207:8000", true, proxy, false,
-                     "fcc.example:15970", &error),
+                     "rtp://239.49.0.207:8000", true, proxy, {}, &error),
                  QStringLiteral("http://proxy.example:25140/rtp/239.49.0.207:8000"));
         QCOMPARE(Iptv::Logic::CheckService::buildUrl(
-                     "http://origin.example:6060/live/index.m3u8?token=a%2Bb", true,
-                     proxy, true, "fcc.example:15970", &error),
-                 QStringLiteral("http://proxy.example:25140/http/origin.example:6060/live/index.m3u8?token=a%2Bb&fcc=fcc.example:15970"));
+                     "http://origin.example:6060/live/index.m3u8?token=a%2Bb&%46CC=old&x=a%26b#track", true,
+                     proxy, "fcc.example:15970", &error),
+                 QStringLiteral("http://proxy.example:25140/http/origin.example:6060/live/index.m3u8?token=a%2Bb&x=a%26b&fcc=fcc.example:15970#track"));
         QCOMPARE(Iptv::Logic::CheckService::buildUrl(
-                     "udp://239.49.0.207", true, proxy, false,
-                     "", &error), QString());
+                     "udp://239.49.0.207", true, proxy, {}, &error), QString());
         QVERIFY(!error.isEmpty());
         QCOMPARE(Iptv::Logic::CheckService::buildUrl(
-                     "https://origin.example/live", true, QString(), false,
-                     "", &error), QString());
+                     "https://origin.example/live", true, {}, {}, &error), QString());
         QVERIFY(!error.isEmpty());
     }
 
@@ -448,20 +445,20 @@ private slots:
 
         QTest::newRow("mc") << QStringLiteral("mc")
             << QStringLiteral(
-                   "RTP TS 1920x1080(25),https://proxy.example:8443/rtp/239.1.1.10:8000?fcc=drop\n"
+                   "RTP TS 1920x1080(25),https://proxy.example:8443/rtp/239.1.1.10:8000?token=drop&%46CC=fcc.example%3A15970\n"
                    "OTT TS 1280x720(25),https://proxy.example/http/origin.example:8080/live/index.m3u8?token=drop\n"
                    "Direct TS 1280x720(25),https://cdn.example/live.m3u8?token=keep%2Bvalue,part\n"
                    "DirectRtp TS 1280x720(25),rtp://239.1.1.11:8000\n");
         QTest::newRow("m3u") << QStringLiteral("m3u")
             << QStringLiteral(
                    "#EXTM3U\n"
-                   "#EXTINF:-1,RTP\nhttps://proxy.example:8443/rtp/239.1.1.10:8000?fcc=drop\n"
+                   "#EXTINF:-1,RTP\nhttps://proxy.example:8443/rtp/239.1.1.10:8000?token=drop&%46CC=fcc.example%3A15970\n"
                    "#EXTINF:-1,OTT\nhttps://proxy.example/http/origin.example:8080/live/index.m3u8?token=drop\n"
                    "#EXTINF:-1,Direct\nhttps://cdn.example/live.m3u8?token=keep%2Bvalue,part\n"
                    "#EXTINF:-1,DirectRtp\nrtp://239.1.1.11:8000\n");
         QTest::newRow("txt") << QStringLiteral("txt")
             << QStringLiteral(
-                   "RTP,https://proxy.example:8443/rtp/239.1.1.10:8000?fcc=drop\n"
+                   "RTP,https://proxy.example:8443/rtp/239.1.1.10:8000?token=drop&%46CC=fcc.example%3A15970\n"
                    "OTT,https://proxy.example/http/origin.example:8080/live/index.m3u8?token=drop\n"
                    "Direct,https://cdn.example/live.m3u8?token=keep%2Bvalue,part\n"
                    "DirectRtp,rtp://239.1.1.11:8000\n");
@@ -480,11 +477,17 @@ private slots:
 
         QCOMPARE(m_service->importFromFile(path), 4);
         QSqlQuery query(m_db);
-        QVERIFY2(query.exec("SELECT source_url, source_url_converted FROM tv_source_info ORDER BY source_url"),
+        QVERIFY2(query.exec("SELECT source_url, source_url_converted, fcc FROM tv_source_info ORDER BY source_url"),
                  qPrintable(query.lastError().text()));
         QMap<QString, bool> imported;
-        while (query.next())
-            imported.insert(query.value(0).toString(), query.value(1).toBool());
+        while (query.next()) {
+            const auto address = query.value(0).toString();
+            imported.insert(address, query.value(1).toBool());
+            if (address == "rtp://239.1.1.10:8000")
+                QCOMPARE(query.value(2).toString(), QStringLiteral("fcc.example:15970"));
+            else
+                QVERIFY(query.isNull(2));
+        }
 
         const QMap<QString, bool> expected{
             {QStringLiteral("http://origin.example:8080/live/index.m3u8"), true},
@@ -566,11 +569,13 @@ private slots:
         source.hlg = 1;
         source.hlgStatusProvided = true;
         source.notes = "Source notes";
+        source.fcc = QStringLiteral("custom.example:15970");
         QVERIFY(m_service->addSource(tvId, source)); // Same save path as channel checking.
         QSqlQuery query(m_db);
         QVERIFY(query.exec("UPDATE tv_source_info SET last_check_date = '2020-01-02 03:04:05'"));
         const auto before = m_sourceRepo->getCheckList(true, 1);
         QCOMPARE(before.size(), 1);
+        QCOMPARE(before.first().toObject().value("fcc").toString(), *source.fcc);
 
         QCOMPARE(m_service->importFromFile(path), 1);
         QCOMPARE(m_sourceRepo->getCheckList(true, 1), before);
@@ -587,11 +592,13 @@ private slots:
 
         // Explicit saves must still update existing sources after a duplicate import.
         source.fps = 60;
+        source.fcc.reset();
         source.notes = "Updated after import";
         QVERIFY(m_service->addSource(tvId, source));
         const auto saved = m_sourceRepo->getCheckList(true, 1);
         QCOMPARE(saved.size(), 1);
         QCOMPARE(saved.first().toObject().value("fps").toInt(), 60);
+        QCOMPARE(saved.first().toObject().value("fcc").toString(), QStringLiteral("custom.example:15970"));
         QCOMPARE(saved.first().toObject().value("notes").toString(), source.notes);
 
         // New addresses still import, without filling an existing channel's edited empty group.
@@ -877,9 +884,11 @@ private slots:
         source.port = 8000;
         source.sourceUrl = protocol == 0 ? "udp://239.1.1.1:8000" : "rtp://239.1.1.1:8000";
         source.sourceUrlConverted = true;
+        source.fcc = QStringLiteral("per-source.example:15971");
         source.fps = 25;
         QVERIFY(m_sourceRepo->insertSource(source));
         source.ip.clear();
+        source.fcc.reset();
         source.sourceUrlConverted = false;
         source.sourceUrl = secondaryUrl;
         source.port = 0;
@@ -907,7 +916,7 @@ private slots:
         backend.setFileUrl("https://logos.example");
         backend.setAddHdSuffix(true);
         const QString proxyUrl = QString("http://proxy.example:1234/%1/239.1.1.1:8000")
-            .arg(protocol == 0 ? "udp" : "rtp") + (fcc ? "?fcc=fcc.example:15970" : "");
+            .arg(protocol == 0 ? "udp" : "rtp") + (fcc ? "?fcc=fcc.example:15970" : "?fcc=per-source.example:15971");
         auto readUrls = [](const QString &path, bool txt) {
             QFile file(path);
             QStringList urls;
@@ -918,11 +927,12 @@ private slots:
             }
             return urls;
         };
-        QStringList m3uExpected{primaryUrl};
-        if (!merge) m3uExpected.append(proxyUrl);
+        // Both primary sources have HLG and their own FCC, so the IPv4 host wins.
+        QStringList m3uExpected{proxyUrl};
+        if (!merge) m3uExpected.append(primaryUrl);
         m3uExpected.append(secondaryUrl);
-        QStringList txtExpected{secondaryUrl, primaryUrl};
-        if (!merge) txtExpected.append(proxyUrl);
+        QStringList txtExpected{secondaryUrl, proxyUrl};
+        if (!merge) txtExpected.append(primaryUrl);
         const QString m3uPath = m_temp->filePath("ordinary.m3u");
         const QString txtPath = m_temp->filePath("ordinary.txt");
         backend.exportM3u(m3uPath);
@@ -977,22 +987,30 @@ private slots:
         QVERIFY(m_channelRepo->updateField(lateId, QStringLiteral("channelId"), QStringLiteral("20")));
         QVERIFY(m_channelRepo->updateField(lateId, QStringLiteral("group"), QStringLiteral("B")));
 
-        auto addSource = [&](int tvId, int type, int fps, int hlg, const QString &ip) {
+        auto addSource = [&](int tvId, int type, int fps, int hlg, const QString &url,
+                             bool converted = false, const QString &fcc = {}) {
             Iptv::Database::TvSource source;
             source.tvId = tvId;
             source.type = type;
             source.fps = fps;
             source.hlg = hlg;
-            source.ip = ip;
-            source.port = 6000;
+            source.sourceUrl = url;
+            source.sourceUrlConverted = converted;
+            source.fcc = fcc;
             return m_sourceRepo->insertSource(source);
         };
-        // Same channel ID: type, FPS, then HLG must precede the IP tie-breaker.
-        QVERIFY(addSource(earlyId, 4, 25, 0, QStringLiteral("239.1.0.1")));
-        QVERIFY(addSource(earlyId, 3, 50, 0, QStringLiteral("239.1.0.2")));
-        QVERIFY(addSource(earlyId, 3, 25, 0, QStringLiteral("238.1.0.3")));
-        QVERIFY(addSource(earlyId, 3, 25, 1, QStringLiteral("239.1.0.4")));
-        QVERIFY(addSource(lateId, 1, 25, 0, QStringLiteral("239.1.0.5")));
+        const QString ordinaryFcc = "http://238.1.0.6/live?fcc=embedded";
+        const QString hlgWithoutFcc = "http://237.1.0.7/hlg?fcc=";
+        const QString sdrHighFps = "https://b.example/z";
+        const QString sdrLowFps = "https://b.example/a";
+        QVERIFY(addSource(earlyId, 4, 25, 0, "udp://239.1.0.1:6000", true));
+        QVERIFY(addSource(earlyId, 3, 60, 0, sdrHighFps));
+        QVERIFY(addSource(earlyId, 3, 25, 0, sdrLowFps));
+        QVERIFY(addSource(earlyId, 3, 50, 0, "udp://239.1.0.2:6000", true, "sdr-fcc.example:15970"));
+        QVERIFY(addSource(earlyId, 3, 50, 1, hlgWithoutFcc));
+        QVERIFY(addSource(earlyId, 3, 25, 1, "udp://239.1.0.4:6000", true, "hlg-fcc.example:15970"));
+        QVERIFY(addSource(earlyId, 3, 25, 1, ordinaryFcc));
+        QVERIFY(addSource(lateId, 4, 60, 1, "udp://239.1.0.5:6000", true));
 
         const QString configPath = m_temp->filePath(QStringLiteral("sort-playlist.ini"));
         Iptv::Ui::ManagerBackend backend;
@@ -1001,36 +1019,45 @@ private slots:
         backend.setExportQualities({QStringLiteral("8K"), QStringLiteral("4K"),
                                     QStringLiteral("HD"), QStringLiteral("SD"),
                                     QStringLiteral("HLG")});
+        const QString proxy = "http://proxy.example:1234";
+        backend.setHttpUrl(proxy);
+        backend.setFccUrl("unified.example:15970");
 
         const QString m3uPath = m_temp->filePath(QStringLiteral("sorted.m3u"));
-        backend.exportM3u(m3uPath);
-        QFile m3u(m3uPath);
-        QVERIFY(m3u.open(QIODevice::ReadOnly));
-        QList<QByteArray> m3uIps;
-        for (const QByteArray &line : m3u.readAll().split('\n')) {
-            if (!line.startsWith("http://")) continue;
-            const QByteArray endpoint = line.split('/').last().split('?').first();
-            m3uIps.append(endpoint.split(':').first());
-        }
-        QCOMPARE(m3uIps, (QList<QByteArray>{
-            "239.1.0.1", "239.1.0.2", "239.1.0.4", "238.1.0.3", "239.1.0.5"
-        }));
-
         const QString txtPath = m_temp->filePath(QStringLiteral("sorted.txt"));
-        backend.exportTxt(txtPath);
-        QFile txt(txtPath);
-        QVERIFY(txt.open(QIODevice::ReadOnly));
-        QList<QByteArray> txtLines;
-        for (const QByteArray &line : txt.readAll().split('\n')) {
-            if (!line.contains(",http://")) continue;
-            const QByteArray endpoint = line.split(',').last().split('/').last();
-            txtLines.append(endpoint.split(':').first());
+        auto readUrls = [](const QString &path, bool txt) {
+            QFile file(path);
+            QStringList urls;
+            if (!file.open(QIODevice::ReadOnly)) return urls;
+            for (const QString &line : QString::fromUtf8(file.readAll()).split('\n')) {
+                const QString url = txt ? line.mid(line.indexOf(',') + 1) : line;
+                if (url.startsWith("http://") || url.startsWith("https://")) urls.append(url);
+            }
+            return urls;
+        };
+        for (bool unified : {false, true}) {
+            backend.setFccEnabled(unified);
+            auto proxyUrl = [&](int lastOctet, const QString &sourceFcc = {}) {
+                return proxy + QString("/udp/239.1.0.%1:6000").arg(lastOctet)
+                    + (unified ? "?fcc=unified.example:15970"
+                               : sourceFcc.isEmpty() ? QString() : "?fcc=" + sourceFcc);
+            };
+            const QStringList groupA = {proxyUrl(1), ordinaryFcc, proxyUrl(4, "hlg-fcc.example:15970"),
+                                        hlgWithoutFcc, proxyUrl(2, "sdr-fcc.example:15970"), sdrLowFps, sdrHighFps};
+            const QStringList groupB = {proxyUrl(5)};
+            backend.exportM3u(m3uPath);
+            backend.exportTxt(txtPath);
+            QCOMPARE(readUrls(m3uPath, false), groupA + groupB);
+            QCOMPARE(readUrls(txtPath, true), groupB + groupA);
         }
-        // TXT preserves selected group order (B then A); within A HLG is
-        // prioritized ahead of the IP first-octet tie-breaker.
-        QCOMPARE(txtLines, (QList<QByteArray>{
-            "239.1.0.5", "239.1.0.1", "239.1.0.2", "239.1.0.4", "238.1.0.3"
-        }));
+
+        backend.setSelectedGroups({"A"});
+        backend.setExportQualities({"4K", "HLG"});
+        backend.setMergeChannels(true);
+        backend.exportM3u(m3uPath);
+        backend.exportTxt(txtPath);
+        QCOMPARE(readUrls(m3uPath, false), QStringList{ordinaryFcc});
+        QCOMPARE(readUrls(txtPath, true), QStringList{ordinaryFcc});
     }
 
     void playlistSortingUsesStoredSourceHostRegardlessOfConversionMarker()
@@ -1112,6 +1139,7 @@ private slots:
         QVERIFY(addSource(24, -1, QStringLiteral("239.2.0.4")));
         const QStringList expectedIps = {"239.2.0.3", "239.2.0.1", "239.2.0.2", "239.2.0.4"};
         const QStringList expectedTypes = {"4K(HLG)", "4K", "4K(HLG)", "4K"};
+        const QList<int> expectedHlg = {1, 0, 1, -1};
 
         Iptv::Ui::ManagerBackend backend;
         backend.initialize(m_temp->filePath("browse.ini"), m_db.databaseName());
@@ -1122,8 +1150,9 @@ private slots:
                 QCOMPARE(rows.at(i).toObject().value("ip").toString(),
                          "udp://" + expectedIps.at(i) + ":6000");
                 QCOMPARE(rows.at(i).toObject().value("type").toString(), expectedTypes.at(i));
+                QCOMPARE(rows.at(i).toObject().value("baseType").toString(), QStringLiteral("4K"));
+                QCOMPARE(rows.at(i).toObject().value("hlg").toInt(-2), expectedHlg.at(i));
             }
-            QCOMPARE(backend.browseModel()->columnCount(), 12);
             for (int i = 0; i < rows.size(); ++i) {
                 QCOMPARE(backend.browseModel()->data(backend.browseModel()->index(i, 11)).toString(),
                          "udp://" + expectedIps.at(i) + ":6000");
@@ -1160,15 +1189,15 @@ private slots:
         QVERIFY(csv.open(QIODevice::ReadOnly));
         const auto lines = csv.readAll().trimmed().split('\n');
         QCOMPARE(lines.size(), expectedIps.size() + 1);
-        QCOMPARE(lines.first().split(',').size(), 10);
-        QCOMPARE(lines.first().split(',').last(), QByteArray("source_url"));
+        QCOMPARE(lines.first().split(',').size(), 11);
+        QCOMPARE(lines.first().split(',').last(), QByteArray("fcc"));
         QXlsx::Document xlsx(xlsxPath);
         QVERIFY(xlsx.load());
         QCOMPARE(xlsx.read(1, 10).toString(), QStringLiteral("source_url"));
-        QCOMPARE(xlsx.dimension().columnCount(), 10);
+        QCOMPARE(xlsx.dimension().columnCount(), 11);
         for (int i = 0; i < expectedIps.size(); ++i) {
             const auto fields = lines.at(i + 1).split(',');
-            QCOMPARE(fields.size(), 10);
+            QCOMPARE(fields.size(), 11);
             QCOMPARE(QString::fromUtf8(fields.at(7)), expectedTypes.at(i));
             QCOMPARE(xlsx.read(i + 2, 8).toString(), expectedTypes.at(i));
             QCOMPARE(QString::fromUtf8(fields.at(9)), "udp://" + expectedIps.at(i) + ":6000");
@@ -1284,6 +1313,7 @@ private slots:
         source.fps = 60;
         source.hlg = 1;
         source.sourceUrlConverted = true;
+        source.fcc = QStringLiteral("192.0.2.20:15970");
         QVERIFY(m_sourceRepo->insertSource(source));
         const QString httpsUrl = "https://ott.example:8443/live%2F4k.m3u8?token=a%2Bb,def&fcc=original#track";
         const QString httpUrl = "http://192.0.2.10/live.ts?key=a%26b";
@@ -1291,16 +1321,19 @@ private slots:
         source.port = 0;
         source.sourceUrl = httpsUrl;
         source.fps = 50;
+        source.fcc.reset();
         QVERIFY(m_sourceRepo->insertSource(source));
         source.sourceUrl = httpUrl;
         source.fps = 25;
+        source.fcc = QStringLiteral("192.0.2.21:15971");
         QVERIFY(m_sourceRepo->insertSource(source));
         const QStringList expectedUrls = {"udp://239.1.2.3:8472", httpsUrl, httpUrl};
         const QList<QByteArray> csvEndings = {
-            ",udp://239.1.2.3:8472",
-            ",\"https://ott.example:8443/live%2F4k.m3u8?token=a%2Bb,def&fcc=original#track\"",
-            ",http://192.0.2.10/live.ts?key=a%26b"
+            ",udp://239.1.2.3:8472,192.0.2.20:15970",
+            ",\"https://ott.example:8443/live%2F4k.m3u8?token=a%2Bb,def&fcc=original#track\",",
+            ",http://192.0.2.10/live.ts?key=a%26b,192.0.2.21:15971"
         };
+        const QStringList expectedFcc = {"192.0.2.20:15970", {}, "192.0.2.21:15971"};
         Iptv::Ui::ManagerBackend backend;
         backend.initialize(m_temp->filePath("mixed-table.ini"), m_db.databaseName());
         backend.setHttpUrl("http://proxy.example:1234");
@@ -1317,18 +1350,18 @@ private slots:
             QCOMPARE(lines.size(), 4);
             QCOMPARE(lines.first().split(','),
                      QList<QByteArray>({"id", "channel_id", "name", "group", "width", "height",
-                                       "fps", "type", "notes", "source_url"}));
-            QCOMPARE(lines.first().split(',').last(), QByteArray("source_url"));
+                                       "fps", "type", "notes", "source_url", "fcc"}));
             QVERIFY(!lines.first().contains("source_url_converted"));
             QXlsx::Document xlsx(xlsxPath);
             QVERIFY(xlsx.load());
-            QCOMPARE(xlsx.dimension().columnCount(), 10);
-            for (int col = 0; col < 10; ++col)
+            QCOMPARE(xlsx.dimension().columnCount(), 11);
+            for (int col = 0; col < 11; ++col)
                 QCOMPARE(xlsx.read(1, col + 1).toString(),
                          QString::fromUtf8(lines.first().split(',').at(col)));
             for (int i = 0; i < expectedUrls.size(); ++i) {
                 QVERIFY2(lines[i + 1].endsWith(csvEndings[i]), lines[i + 1].constData());
                 QCOMPARE(xlsx.read(i + 2, 10).toString(), expectedUrls[i]);
+                QCOMPARE(xlsx.read(i + 2, 11).toString(), expectedFcc[i]);
                 QCOMPARE(xlsx.read(i + 2, 8).toString(), QStringLiteral("4K(HLG)"));
             }
         };

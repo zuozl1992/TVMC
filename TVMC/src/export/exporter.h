@@ -4,6 +4,7 @@
 #include <QStringList>
 #include <QJsonObject>
 #include "catchup_template.h"
+#include "fcc_url.h"
 
 namespace Iptv::Export {
 
@@ -14,8 +15,8 @@ namespace Iptv::Export {
 struct ExportOptions {
     QString urlPrefix;          ///< 流媒体服务器地址前缀
     QString urlType;            ///< 协议类型（udp/rtp）
-    QString fccUrl;             ///< FCC服务器地址
-    bool fccEnabled = false;    ///< 是否启用FCC
+    QString fccUrl;             ///< 统一 FCC 地址
+    bool fccEnabled = false;    ///< 是否用统一地址替代单源 FCC
     bool addLogo = false;       ///< 是否添加台标
     bool addHdSuffix = false;   ///< 是否添加高清后缀
     bool mergeChannels = false; ///< 是否合并相同频道
@@ -30,7 +31,7 @@ inline QString playlistSourceUrl(const QJsonObject &source, const ExportOptions 
     const QString sourceUrl = source.value("source_url").toString();
     const bool proxySource = source.value("source_url_converted").toBool();
     if (!proxySource)
-        return sourceUrl;
+        return includeFcc ? sourceUrl : Core::FccUrl::withoutFcc(sourceUrl);
     if (sourceUrl.isEmpty())
         return {};
 
@@ -46,11 +47,9 @@ inline QString playlistSourceUrl(const QJsonObject &source, const ExportOptions 
 
     QString prefix = opts.urlPrefix;
     while (prefix.endsWith('/')) prefix.chop(1);
-    QString url = prefix + '/' + protocol + '/' + endpoint;
-    if (includeFcc && opts.fccEnabled && !opts.fccUrl.isEmpty()) {
-        url += (url.contains('?') ? "&fcc=" : "?fcc=") + opts.fccUrl;
-    }
-    return url;
+    const QString fcc = includeFcc ? Core::FccUrl::effectiveEndpoint(opts.fccEnabled,
+        opts.fccUrl, source.value("fcc").toString()) : QString();
+    return Core::FccUrl::withFcc(prefix + '/' + protocol + '/' + endpoint, fcc);
 }
 
 } // namespace Iptv::Export

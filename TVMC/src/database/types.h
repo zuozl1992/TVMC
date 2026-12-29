@@ -2,6 +2,7 @@
 
 #include <QString>
 #include <QDateTime>
+#include <optional>
 
 namespace Iptv::Database {
 
@@ -31,6 +32,7 @@ struct TvSource {
     int port = 0;               ///< 旧调用方的临时端口输入，持久化时转换成sourceUrl
     QString sourceUrl;          ///< 统一保存的完整播放地址
     bool sourceUrlConverted = false; ///< 是否由代理地址转换得到
+    std::optional<QString> fcc; ///< 未提供时保留已存 FCC；空字符串表示清空
     int width = 0;              ///< 视频宽度
     int height = 0;             ///< 视频高度
     int fps = 0;                ///< 帧率

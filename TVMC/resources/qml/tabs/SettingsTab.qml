@@ -135,7 +135,7 @@ Item {
                             spacing: 4
                             Label { text: qsTr("FCC服务地址"); font.pixelSize: 11; Layout.preferredWidth: 70 }
                             TextField { id: leFCCUrl; Layout.fillWidth: true; font.pixelSize: 11; implicitHeight: 24; topPadding: 2; bottomPadding: 2; leftPadding: 4; rightPadding: 4; onTextChanged: backend.fccUrl = text }
-                            CheckBox { id: cbUseFCC; text: qsTr("启用FCC"); font.pixelSize: 11; implicitHeight: 22; onCheckedChanged: backend.fccEnabled = checked }
+                            CheckBox { id: cbUseFCC; text: qsTr("启用统一FCC"); font.pixelSize: 11; implicitHeight: 22; onCheckedChanged: backend.fccEnabled = checked }
                         }
 
                         RowLayout {

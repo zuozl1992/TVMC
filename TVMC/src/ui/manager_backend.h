@@ -92,6 +92,8 @@ class ManagerBackend : public QObject
     Q_PROPERTY(int checkHeight READ checkHeight NOTIFY checkHeightChanged)
     Q_PROPERTY(int checkFps READ checkFps NOTIFY checkFpsChanged)
     Q_PROPERTY(int checkHlg READ checkHlg WRITE setCheckHlg NOTIFY checkHlgChanged)
+    Q_PROPERTY(QString checkFcc READ checkFcc WRITE setCheckFcc NOTIFY checkFccChanged)
+    Q_PROPERTY(bool checkFccChangedFromSaved READ checkFccChangedFromSaved NOTIFY valuesChangedSignal)
     Q_PROPERTY(bool checkSourceUrlConverted READ checkSourceUrlConverted WRITE setCheckSourceUrlConverted NOTIFY checkSourceUrlConvertedChanged)
     Q_PROPERTY(bool checkCatchupEnabled READ checkCatchupEnabled WRITE setCheckCatchupEnabled NOTIFY checkCatchupEnabledChanged)
     Q_PROPERTY(QString catchupPreviewPeriod READ catchupPreviewPeriod NOTIFY catchupPreviewPeriodChanged)
@@ -168,6 +170,9 @@ public:
     int checkFps() const;
     int checkHlg() const;
     void setCheckHlg(int hlg);
+    QString checkFcc() const;
+    void setCheckFcc(const QString &fcc);
+    bool checkFccChangedFromSaved() const;
     bool checkSourceUrlConverted() const;
     void setCheckSourceUrlConverted(bool converted);
     bool checkCatchupEnabled() const;
@@ -216,6 +221,7 @@ public:
     Q_INVOKABLE bool updateChannel(int id, const QString &field, const QString &value);
 
     //频道检查
+    Q_INVOKABLE QStringList matchChannelNames(const QString &text);
     Q_INVOKABLE bool channelExists(const QString &name);
     Q_INVOKABLE QString validateSourceType(int type, int width, int height);
 
@@ -260,6 +266,7 @@ signals:
     void checkHeightChanged();
     void checkFpsChanged();
     void checkHlgChanged();
+    void checkFccChanged();
     void checkSourceUrlConvertedChanged();
     void checkCatchupEnabledChanged();
     void catchupPreviewPeriodChanged();
@@ -321,6 +328,8 @@ private:
 
     //模型
     Database::SqlQueryModelQml *m_queryModel = nullptr;
+    int m_browseSortColumn = 0;
+    bool m_browseSortAscending = true;
     QSqlTableModel *m_tableModel = nullptr;
     CheckListModel *m_checkListModel = nullptr;
 
@@ -341,6 +350,8 @@ private:
     QString m_checkName;
     int m_checkSourceType = 0;
     QString m_checkNotes;
+    QString m_checkFcc;
+    QString m_dbFcc;
 
     //检测结果
     int m_checkWidth = 0;

@@ -231,12 +231,8 @@
         <translation>Channel</translation>
     </message>
     <message>
-        <source>分组</source>
-        <translation>Group</translation>
-    </message>
-    <message>
         <source>地址</source>
-        <translation>IP</translation>
+        <translation>Source URL</translation>
     </message>
     <message>
         <source>宽</source>
@@ -277,6 +273,42 @@
     <message>
         <source>刷新</source>
         <translation>Refresh</translation>
+    </message>
+    <message>
+        <source>搜索频道名称、ID 或原始地址</source>
+        <translation>Search by channel name, ID or source URL</translation>
+    </message>
+    <message>
+        <source>全部类型</source>
+        <translation>All types</translation>
+    </message>
+    <message>
+        <source>HLG：全部</source>
+        <translation>HLG: All</translation>
+    </message>
+    <message>
+        <source>HLG：是</source>
+        <translation>HLG: Yes</translation>
+    </message>
+    <message>
+        <source>HLG：否</source>
+        <translation>HLG: No</translation>
+    </message>
+    <message>
+        <source>HLG：未知</source>
+        <translation>HLG: Unknown</translation>
+    </message>
+    <message>
+        <source>清空筛选</source>
+        <translation>Clear filters</translation>
+    </message>
+    <message>
+        <source>%1 / %2 条记录</source>
+        <translation>%1 / %2 records</translation>
+    </message>
+    <message>
+        <source>没有符合条件的记录</source>
+        <translation>No matching records</translation>
     </message>
 </context>
 <context>
@@ -325,9 +357,49 @@
         <source>刷新</source>
         <translation>Refresh</translation>
     </message>
+    <message>
+        <source>搜索频道名称、ID 或描述</source>
+        <translation>Search by channel name, ID or description</translation>
+    </message>
+    <message>
+        <source>清空搜索</source>
+        <translation>Clear search</translation>
+    </message>
+    <message>
+        <source>%1 / %2 条记录</source>
+        <translation>%1 / %2 records</translation>
+    </message>
+    <message>
+        <source>没有符合条件的记录</source>
+        <translation>No matching records</translation>
+    </message>
 </context>
 <context>
     <name>CheckTab</name>
+    <message>
+        <source>FCC</source>
+        <translation>FCC</translation>
+    </message>
+    <message>
+        <source>当前使用统一 FCC：%1</source>
+        <translation>Using shared FCC: %1</translation>
+    </message>
+    <message>
+        <source>统一 FCC 地址为空，本次不使用 FCC。</source>
+        <translation>The shared FCC address is empty. This check will run without FCC.</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>不保存</source>
+        <translation>Discard</translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation>Save</translation>
+    </message>
     <message>
         <source>回看</source>
         <translation>Catch-up</translation>
@@ -381,20 +453,20 @@
         <translation>Delete</translation>
     </message>
     <message>
-        <source>台标:</source>
-        <translation>Logo:</translation>
+        <source>名称</source>
+        <translation>Name</translation>
     </message>
     <message>
-        <source>频道名称:</source>
-        <translation>Channel Name:</translation>
+        <source>备注</source>
+        <translation>Notes</translation>
     </message>
     <message>
-        <source>备注:</source>
-        <translation>Notes:</translation>
+        <source>类型</source>
+        <translation>Type</translation>
     </message>
     <message>
-        <source>类型:</source>
-        <translation>Type:</translation>
+        <source>类型：%1</source>
+        <translation>Type: %1</translation>
     </message>
     <message>
         <source>宽:</source>
@@ -409,8 +481,12 @@
         <translation>FPS:</translation>
     </message>
     <message>
-        <source>HLG:</source>
-        <translation>HLG:</translation>
+        <source>HLG</source>
+        <translation>HLG</translation>
+    </message>
+    <message>
+        <source>HLG：%1</source>
+        <translation>HLG: %1</translation>
     </message>
     <message>
         <source>Unknown</source>
@@ -423,10 +499,6 @@
     <message>
         <source>Yes</source>
         <translation>Yes</translation>
-    </message>
-    <message>
-        <source>检测地址:</source>
-        <translation>Check Address:</translation>
     </message>
     <message>
         <source>进度:</source>
@@ -453,8 +525,8 @@
         <translation>Delete this source?</translation>
     </message>
     <message>
-        <source>检测到HLG、分辨率或帧率与已保存数据不一致，是否保存当前检测结果？</source>
-        <translation>HLG, resolution, or frame rate differs from the saved data. Save these changes?</translation>
+        <source>当前频道源有未保存的更改，切换前是否保存？</source>
+        <translation>Save the changes to this source before switching?</translation>
     </message>
     <message>
         <source>频道预览</source>
@@ -572,8 +644,8 @@
         <translation>FCC URL</translation>
     </message>
     <message>
-        <source>启用FCC</source>
-        <translation>Enable FCC</translation>
+        <source>启用统一FCC</source>
+        <translation>Use a shared FCC server</translation>
     </message>
     <message>
         <source>生成扫描文件</source>
@@ -1089,6 +1161,7 @@
 ========================
 
 【本版更新】
+- 频道源可单独填写 FCC 地址。开启「启用统一FCC」后，代理转换的源改用统一地址；地址留空时不添加 FCC。
 - 新增「频道源播放」，使用 FFmpeg 播放直播。双击「频道源浏览」中的任意一行，也可直接播放该频道源。
 - 播放列表按频道分组，默认收起各频道下的源。底部显示频道名称、分辨率、帧率、HLG 状态和台标。
 - 改进音画调度、音频输出中断后的恢复，以及部分 HEVC 源的兼容性。播放页固定不使用 FCC。
@@ -1132,6 +1205,7 @@
 ========================
 
 [What's New]
+- Set an FCC address for an individual source. When shared FCC is enabled, sources that use proxy conversion use the shared address. Leave it blank to omit FCC.
 - The new Channel Playback tab uses FFmpeg to play live streams. You can also double-click any row in Channel Browse to play that source directly.
 - The playlist groups sources by channel and keeps each group collapsed by default. The bottom panel shows the channel name, resolution, frame rate, HLG status, and logo.
 - This version improves audio and video scheduling, recovery after audio output interruptions, and compatibility with some HEVC streams. The playback tab always disables FCC.

@@ -6,6 +6,7 @@
 #include "multimedia/direct_udp_input.h"
 #include "multimedia/video_decoder.h"
 #include "multimedia/ffmpeg_utils.h"
+#include "update_fixture.h"
 
 #include <QFile>
 #include <QDataStream>
@@ -688,6 +689,43 @@ private slots:
             QCOMPARE(info.width, 64);
             QCOMPARE(info.height, 48);
         }
+    }
+
+    void fccCheckWaitsForPostWarmupKeyFrame_data()
+    {
+        QTest::addColumn<QString>("suffix");
+        QTest::addColumn<int>("expectedHlg");
+        QTest::addColumn<bool>("earlyEnd");
+        const QString fcc = QStringLiteral("?fcc=127.0.0.1:15970");
+        QTest::newRow("ordinary-first-frame") << QString() << 0 << false;
+        QTest::newRow("fcc-later-frame") << fcc << 1 << false;
+        QTest::newRow("fcc-first-frame-only") << fcc << -1 << true;
+    }
+
+    void fccCheckWaitsForPostWarmupKeyFrame()
+    {
+        QFETCH(QString, suffix);
+        QFETCH(int, expectedHlg);
+        QFETCH(bool, earlyEnd);
+        QFile sample(QFINDTESTDATA("fixtures/fcc_sdr_then_hlg.ts"));
+        QVERIFY(sample.open(QIODevice::ReadOnly));
+        UpdateFixture server;
+        QVERIFY2(server.server.isListening(), qPrintable(server.server.errorString()));
+        const QString path = QStringLiteral("/live.ts") + suffix;
+        // Stop within the first second, before the HLG segment starts.
+        server.routes[path] = {earlyEnd ? sample.read(188 * 60) : sample.readAll()};
+        StreamProbe probe;
+        QSignalSpy failed(&probe, &StreamProbe::probeFailed);
+        QSignalSpy success(&probe, &StreamProbe::probeSucceeded);
+        connect(&probe, &StreamProbe::probeSucceeded, this,
+                [](const StreamInfo &info, const QJsonObject &) { delete[] info.frameData; });
+        probe.probe(QStringLiteral("http://127.0.0.1:%1").arg(server.server.serverPort()) + path,
+                    QJsonObject{{"type", 1}});
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size() + success.size(), 1, 10000);
+        QVERIFY(failed.isEmpty());
+        const auto info = qvariant_cast<StreamInfo>(success.first().first());
+        QCOMPARE(info.fps, 50);
+        QCOMPARE(info.hlg, expectedHlg);
     }
 
     void retriesTransientOpenFailures_data()

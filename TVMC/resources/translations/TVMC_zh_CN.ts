@@ -231,10 +231,6 @@
         <translation>频道</translation>
     </message>
     <message>
-        <source>分组</source>
-        <translation>分组</translation>
-    </message>
-    <message>
         <source>地址</source>
         <translation>地址</translation>
     </message>
@@ -277,6 +273,42 @@
     <message>
         <source>刷新</source>
         <translation>刷新</translation>
+    </message>
+    <message>
+        <source>搜索频道名称、ID 或原始地址</source>
+        <translation>搜索频道名称、ID 或原始地址</translation>
+    </message>
+    <message>
+        <source>全部类型</source>
+        <translation>全部类型</translation>
+    </message>
+    <message>
+        <source>HLG：全部</source>
+        <translation>HLG：全部</translation>
+    </message>
+    <message>
+        <source>HLG：是</source>
+        <translation>HLG：是</translation>
+    </message>
+    <message>
+        <source>HLG：否</source>
+        <translation>HLG：否</translation>
+    </message>
+    <message>
+        <source>HLG：未知</source>
+        <translation>HLG：未知</translation>
+    </message>
+    <message>
+        <source>清空筛选</source>
+        <translation>清空筛选</translation>
+    </message>
+    <message>
+        <source>%1 / %2 条记录</source>
+        <translation>%1 / %2 条记录</translation>
+    </message>
+    <message>
+        <source>没有符合条件的记录</source>
+        <translation>没有符合条件的记录</translation>
     </message>
 </context>
 <context>
@@ -325,9 +357,49 @@
         <source>刷新</source>
         <translation>刷新</translation>
     </message>
+    <message>
+        <source>搜索频道名称、ID 或描述</source>
+        <translation>搜索频道名称、ID 或描述</translation>
+    </message>
+    <message>
+        <source>清空搜索</source>
+        <translation>清空搜索</translation>
+    </message>
+    <message>
+        <source>%1 / %2 条记录</source>
+        <translation>%1 / %2 条记录</translation>
+    </message>
+    <message>
+        <source>没有符合条件的记录</source>
+        <translation>没有符合条件的记录</translation>
+    </message>
 </context>
 <context>
     <name>CheckTab</name>
+    <message>
+        <source>FCC</source>
+        <translation>FCC</translation>
+    </message>
+    <message>
+        <source>当前使用统一 FCC：%1</source>
+        <translation>当前使用统一 FCC：%1</translation>
+    </message>
+    <message>
+        <source>统一 FCC 地址为空，本次不使用 FCC。</source>
+        <translation>统一 FCC 地址为空，本次不使用 FCC。</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>不保存</source>
+        <translation>不保存</translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation>保存</translation>
+    </message>
     <message>
         <source>回看</source>
         <translation>回看</translation>
@@ -381,20 +453,20 @@
         <translation>删除</translation>
     </message>
     <message>
-        <source>台标:</source>
-        <translation>台标:</translation>
+        <source>名称</source>
+        <translation>名称</translation>
     </message>
     <message>
-        <source>频道名称:</source>
-        <translation>频道名称:</translation>
+        <source>备注</source>
+        <translation>备注</translation>
     </message>
     <message>
-        <source>备注:</source>
-        <translation>备注:</translation>
+        <source>类型</source>
+        <translation>类型</translation>
     </message>
     <message>
-        <source>类型:</source>
-        <translation>类型:</translation>
+        <source>类型：%1</source>
+        <translation>类型：%1</translation>
     </message>
     <message>
         <source>宽:</source>
@@ -409,8 +481,12 @@
         <translation>帧率:</translation>
     </message>
     <message>
-        <source>HLG:</source>
-        <translation>HLG:</translation>
+        <source>HLG</source>
+        <translation>HLG</translation>
+    </message>
+    <message>
+        <source>HLG：%1</source>
+        <translation>HLG：%1</translation>
     </message>
     <message>
         <source>Unknown</source>
@@ -423,10 +499,6 @@
     <message>
         <source>Yes</source>
         <translation>是</translation>
-    </message>
-    <message>
-        <source>检测地址:</source>
-        <translation>检测地址:</translation>
     </message>
     <message>
         <source>进度:</source>
@@ -453,8 +525,8 @@
         <translation>确定删除该源？</translation>
     </message>
     <message>
-        <source>检测到HLG、分辨率或帧率与已保存数据不一致，是否保存当前检测结果？</source>
-        <translation>检测到HLG、分辨率或帧率与已保存数据不一致，是否保存当前检测结果？</translation>
+        <source>当前频道源有未保存的更改，切换前是否保存？</source>
+        <translation>当前频道源有未保存的更改，切换前是否保存？</translation>
     </message>
     <message>
         <source>频道预览</source>
@@ -572,8 +644,8 @@
         <translation>FCC服务地址</translation>
     </message>
     <message>
-        <source>启用FCC</source>
-        <translation>启用FCC</translation>
+        <source>启用统一FCC</source>
+        <translation>启用统一FCC</translation>
     </message>
     <message>
         <source>生成扫描文件</source>
@@ -1089,6 +1161,7 @@
 ========================
 
 【本版更新】
+- 频道源可单独填写 FCC 地址。开启「启用统一FCC」后，代理转换的源改用统一地址；地址留空时不添加 FCC。
 - 新增「频道源播放」，使用 FFmpeg 播放直播。双击「频道源浏览」中的任意一行，也可直接播放该频道源。
 - 播放列表按频道分组，默认收起各频道下的源。底部显示频道名称、分辨率、帧率、HLG 状态和台标。
 - 改进音画调度、音频输出中断后的恢复，以及部分 HEVC 源的兼容性。播放页固定不使用 FCC。
@@ -1132,6 +1205,7 @@
 ========================
 
 【本版更新】
+- 频道源可单独填写 FCC 地址。开启「启用统一FCC」后，代理转换的源改用统一地址；地址留空时不添加 FCC。
 - 新增「频道源播放」，使用 FFmpeg 播放直播。双击「频道源浏览」中的任意一行，也可直接播放该频道源。
 - 播放列表按频道分组，默认收起各频道下的源。底部显示频道名称、分辨率、帧率、HLG 状态和台标。
 - 改进音画调度、音频输出中断后的恢复，以及部分 HEVC 源的兼容性。播放页固定不使用 FCC。

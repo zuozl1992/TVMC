@@ -32,8 +32,8 @@ bool SourceRepository::insertSource(const TvSource &source)
     QSqlQuery query(*m_db);
     //自动生成ID并插入信号源记录
     query.prepare(
-        "INSERT INTO tv_source_info (id, tv_id, width, height, fps, last_check_date, type, notes, hlg, source_url, source_url_converted) "
-        "VALUES (COALESCE((SELECT MAX(id)+1 FROM tv_source_info), 0), :tv_id, :width, :height, :fps, :last_check_date, :type, :notes, :hlg, :source_url, :converted)");
+        "INSERT INTO tv_source_info (id, tv_id, width, height, fps, last_check_date, type, notes, hlg, source_url, source_url_converted, fcc) "
+        "VALUES (COALESCE((SELECT MAX(id)+1 FROM tv_source_info), 0), :tv_id, :width, :height, :fps, :last_check_date, :type, :notes, :hlg, :source_url, :converted, NULLIF(:fcc, ''))");
     query.bindValue(":tv_id", source.tvId);
     query.bindValue(":width", source.width);
     query.bindValue(":height", source.height);
@@ -44,6 +44,7 @@ bool SourceRepository::insertSource(const TvSource &source)
     query.bindValue(":hlg", source.hlg);
     query.bindValue(":source_url", url);
     query.bindValue(":converted", source.sourceUrlConverted || source.sourceUrl.isEmpty());
+    query.bindValue(":fcc", source.fcc.value_or(QString()).trimmed());
     
     if (!query.exec()) {
         qWarning() << "Failed to insert source:" << query.lastError().text();
@@ -61,6 +62,7 @@ bool SourceRepository::updateSource(const TvSource &source)
     query.prepare("UPDATE tv_source_info SET tv_id = :tv_id, width = :width, height = :height, "
                   "fps = :fps, last_check_date = :last_check_date, type = :type, notes = :notes, "
                   "source_url_converted = :converted, "
+                  "fcc = CASE WHEN :fcc_provided THEN NULLIF(:fcc, '') ELSE fcc END, "
                   "hlg = CASE WHEN :hlg_provided THEN :hlg ELSE hlg END WHERE source_url = :source_url");
     query.bindValue(":tv_id", source.tvId);
     query.bindValue(":width", source.width);
@@ -71,6 +73,8 @@ bool SourceRepository::updateSource(const TvSource &source)
     query.bindValue(":notes", source.notes);
     query.bindValue(":hlg", source.hlg);
     query.bindValue(":hlg_provided", source.hlgStatusProvided);
+    query.bindValue(":fcc_provided", source.fcc.has_value());
+    query.bindValue(":fcc", source.fcc.value_or(QString()).trimmed());
     query.bindValue(":source_url", url);
     query.bindValue(":converted", source.sourceUrlConverted || source.sourceUrl.isEmpty());
     
@@ -230,7 +234,7 @@ QJsonArray SourceRepository::getOrderedSources(SourceFilter filter, int order)
     //构建联表查询SQL
     QString sql = "SELECT tsi.id, tsi.tv_id, tsi.ip, tsi.port, tsi.source_url, tsi.width, tsi.height, "
                   "tsi.fps, tsi.last_check_date, tsi.type, tsi.notes, ti.name, ti.channel_id, tsi.hlg, "
-                  "tsi.source_url_converted, tsi.catchup_enabled, ti.logo_name "
+                  "tsi.source_url_converted, tsi.catchup_enabled, ti.logo_name, tsi.fcc "
                   "FROM tv_source_info tsi "
                   "JOIN tv_info ti ON ti.id = tsi.tv_id ";
     
@@ -273,6 +277,8 @@ QJsonArray SourceRepository::getOrderedSources(SourceFilter filter, int order)
         obj["source_url"] = url;
         obj["source_url_converted"] = query.value(14).toBool();
         obj["catchup_enabled"] = query.value(15).toBool();
+        if (filter != SourceFilter::All)
+            obj["fcc"] = query.value(17).toString();
         obj["width"] = query.value(5).toInt();
         obj["height"] = query.value(6).toInt();
         obj["fps"] = query.value(7).toInt();
@@ -298,7 +304,7 @@ QJsonArray SourceRepository::getTvListByGroup(const QString &group, bool withLog
     QString sql = "SELECT ti.channel_id, ti.name, "
         + sourceUrlHostExpression("tsi") + " AS ip, "
         + sourceUrlPortExpression("tsi") + " AS port, "
-        + "tsi.type, tsi.hlg, tsi.fps, tsi.source_url, tsi.source_url_converted, tsi.catchup_enabled";
+        + "tsi.type, tsi.hlg, tsi.fps, tsi.source_url, tsi.source_url_converted, tsi.catchup_enabled, tsi.fcc";
     if (withLogo) sql += ", ti.logo_name";
     sql += " FROM tv_info ti "
            "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
@@ -324,13 +330,14 @@ QJsonArray SourceRepository::getTvListByGroup(const QString &group, bool withLog
         obj["source_url"] = query.value(7).toString();
         obj["source_url_converted"] = query.value(8).toBool();
         obj["catchup_enabled"] = query.value(9).toBool();
+        obj["fcc"] = query.value(10).toString();
         obj["group"] = group;
         obj["type"] = query.value(4).toInt();
         obj["hlg"] = query.value(5).toInt();
         obj["fps"] = query.value(6).toInt();
         
         if (withLogo) {
-            obj["logo_name"] = query.value(10).toString();
+            obj["logo_name"] = query.value(11).toString();
         }
         
         list.append(obj);

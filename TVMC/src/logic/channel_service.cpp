@@ -1,5 +1,6 @@
 #include "channel_service.h"
 #include "guide_manager.h"
+#include "core/fcc_url.h"
 #include "database/channel_repository.h"
 #include "database/source_repository.h"
 #include "database/types.h"
@@ -22,6 +23,7 @@ namespace {
 struct NormalizedSourceAddress {
     QString url;
     bool converted = false;
+    QString fcc;
 };
 
 bool normalizeSourceAddress(const QString &rawAddress,
@@ -56,6 +58,7 @@ bool normalizeSourceAddress(const QString &rawAddress,
             }
             normalized->url = convertedUrl;
             normalized->converted = true;
+            normalized->fcc = Core::FccUrl::value(address);
             return true;
         }
     }
@@ -246,6 +249,7 @@ int ChannelService::importFromMc(const QString &filePath)
         Database::TvSource source;
         source.sourceUrl = normalized.url;
         source.sourceUrlConverted = normalized.converted;
+        if (!normalized.fcc.isEmpty()) source.fcc = normalized.fcc;
         source.width = width;
         source.height = height;
         source.fps = fps;
@@ -330,6 +334,7 @@ int ChannelService::importFromM3u(const QString &filePath)
         Database::TvSource source;
         source.sourceUrl = normalized.url;
         source.sourceUrlConverted = normalized.converted;
+        if (!normalized.fcc.isEmpty()) source.fcc = normalized.fcc;
         
         if (importSource(channelName, currentGroup, source)) {
             count++;
@@ -401,6 +406,7 @@ int ChannelService::importFromTxt(const QString &filePath)
         Database::TvSource source;
         source.sourceUrl = normalized.url;
         source.sourceUrlConverted = normalized.converted;
+        if (!normalized.fcc.isEmpty()) source.fcc = normalized.fcc;
         
         if (importSource(channelName, currentGroup, source)) {
             count++;

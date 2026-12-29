@@ -4,6 +4,7 @@
 
 #include "core/config/appconfig.h"
 #include "core/config/bootstrap.h"
+#include "core/fcc_url.h"
 #include "core/logging/logmanager.h"
 #include "database/database_manager.h"
 #include "database/channel_repository.h"
@@ -41,10 +42,23 @@
 #include <QVector>
 
 #include <algorithm>
+#include <utility>
 
 namespace Iptv::Ui {
 
 namespace {
+QString browseSelect()
+{
+    return "SELECT ti.id, ti.channel_id, ti.name, ti.\"group\", "
+           "COALESCE(NULLIF(tsi.ip, ''), tsi.source_url) AS ip, "
+        + Database::sourceUrlPortExpression() + " AS port, "
+           "tsi.width, tsi.height, tsi.fps, st.name || CASE WHEN tsi.hlg = 1 THEN '(HLG)' ELSE '' END AS type, "
+           "tsi.notes, tsi.source_url, tsi.fcc, st.name AS source_type_name, tsi.hlg AS source_hlg "
+           "FROM tv_info ti "
+           "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
+           "JOIN source_type st ON st.id = tsi.type ";
+}
+
 // Browsing retains derived endpoint columns for its existing sort mapping.
 // Table exports contain stored source data, with HLG folded into the type.
 class SourceExportModel final : public QSortFilterProxyModel
@@ -56,7 +70,8 @@ protected:
         if (!query) return false;
         const QString field = query->record().fieldName(column);
         return field != QStringLiteral("ip") && field != QStringLiteral("port")
-            && field != QStringLiteral("source_url_converted");
+            && field != QStringLiteral("source_url_converted")
+            && field != QStringLiteral("source_type_name") && field != QStringLiteral("source_hlg");
     }
 };
 
@@ -73,28 +88,6 @@ const char *const channelGroupNames[] = {
     QT_TRANSLATE_NOOP("SettingsTab", "测试")
 };
 
-QString withoutPlaybackFcc(const QString &address)
-{
-    const auto query = address.indexOf('?');
-    const auto fragment = address.indexOf('#');
-    if (query < 0 || (fragment >= 0 && fragment < query)) return address;
-
-    const auto end = fragment < 0 ? address.size() : fragment;
-    auto items = address.mid(query + 1, end - query - 1).split('&');
-    const auto removed = items.removeIf([](const QString &item) {
-        const auto equals = item.indexOf('=');
-        const auto key = equals < 0 ? item : item.left(equals);
-        return QUrl::fromPercentEncoding(key.toUtf8()).compare(
-            QStringLiteral("fcc"), Qt::CaseInsensitive) == 0;
-    });
-    if (!removed) return address;
-
-    // Preserve the exact encoding and order of the remaining URL parameters.
-    QString result = address.left(query);
-    if (!items.isEmpty()) result += '?' + items.join('&');
-    if (fragment >= 0) result += address.mid(fragment);
-    return result;
-}
 }
 
 QVariantList ManagerBackend::channelGroupOptions() const
@@ -126,8 +119,10 @@ void ManagerBackend::initialize(const QString &configPath, const QString &dbPath
     m_config->init(configPath);
 
     //连接配置变更信号
-    connect(m_config, &Core::AppConfig::configChanged,
-            this, &ManagerBackend::configChanged);
+    connect(m_config, &Core::AppConfig::configChanged, this, [this] {
+        buildCheckUrl();
+        emit configChanged();
+    });
 
     //初始化数据库
     m_dbManager = new Database::DatabaseManager(dbPath, this);
@@ -169,16 +164,7 @@ void ManagerBackend::initialize(const QString &configPath, const QString &dbPath
 
     //初始化模型（使用QML兼容的模型）
     m_queryModel = new Database::SqlQueryModelQml(this);
-    m_queryModel->setQuerySql(Database::withSourceEndpoints(
-        "SELECT ti.id, ti.channel_id, ti.name, ti.\"group\", COALESCE(NULLIF(tsi.ip, ''), tsi.source_url) AS ip, "
-        + Database::sourceUrlPortExpression() + " AS port, "
-        "tsi.width, tsi.height, tsi.fps, st.name || CASE WHEN tsi.hlg = 1 THEN '(HLG)' ELSE '' END as type, tsi.notes, "
-        "tsi.source_url AS source_url "
-        "FROM tv_info ti "
-        "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
-        "JOIN source_type st ON st.id = tsi.type "
-        "ORDER BY ti.channel_id, tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"),
-        *m_dbManager->database());
+    refreshBrowseTable();
     m_tableModel = new QSqlTableModel(this, *m_dbManager->database());
     m_tableModel->setTable("tv_info");
     m_tableModel->setEditStrategy(QSqlTableModel::OnFieldChange);
@@ -340,6 +326,17 @@ void ManagerBackend::setCheckHlg(int hlg)
     emit checkHlgChanged();
     emit valuesChangedSignal();
 }
+QString ManagerBackend::checkFcc() const { return m_checkFcc; }
+void ManagerBackend::setCheckFcc(const QString &fcc)
+{
+    if (isChecking() || m_checkIndex < 0 || m_checkIndex >= m_checkList.size()
+        || m_checkFcc == fcc) return;
+    m_checkFcc = fcc;
+    buildCheckUrl();
+    emit checkFccChanged();
+    emit valuesChangedSignal();
+}
+bool ManagerBackend::checkFccChangedFromSaved() const { return m_checkFcc.trimmed() != m_dbFcc; }
 bool ManagerBackend::checkSourceUrlConverted() const { return m_checkSourceUrlConverted; }
 void ManagerBackend::setCheckSourceUrlConverted(bool converted)
 {
@@ -403,7 +400,7 @@ int ManagerBackend::dbHlg() const { return m_dbHlg; }
 bool ManagerBackend::dbSourceUrlConverted() const { return m_dbSourceUrlConverted; }
 bool ManagerBackend::valuesChanged() const {
     return (m_checkWidth != m_dbWidth) || (m_checkHeight != m_dbHeight)
-           || (m_checkFps != m_dbFps) || (m_checkHlg != m_dbHlg);
+           || (m_checkFps != m_dbFps) || (m_checkHlg != m_dbHlg) || checkFccChangedFromSaved();
 }
 CheckListModel* ManagerBackend::checkListModel() const { return m_checkListModel; }
 QPixmap ManagerBackend::logoPixmap() const { return m_logoPixmap; }
@@ -424,8 +421,8 @@ QJsonObject ManagerBackend::resolvePlaybackSource(const QString &sourceUrl, bool
         return {{"error", tr("频道源地址无效。")}};
 
     QString error;
-    const QString address = Logic::CheckService::buildUrl(withoutPlaybackFcc(sourceUrl),
-        converted, m_config->httpUrl(), false, {}, &error);
+    const QString address = Logic::CheckService::buildUrl(Core::FccUrl::withoutFcc(sourceUrl),
+        converted, m_config->httpUrl(), {}, &error);
     return {{"url", address}, {"error", error}};
 }
 
@@ -450,6 +447,9 @@ QJsonArray ManagerBackend::getBrowseData()
         obj["fps"] = m_queryModel->data(m_queryModel->index(row, 8)).toString();
         obj["type"] = m_queryModel->data(m_queryModel->index(row, 9)).toString();
         obj["notes"] = m_queryModel->data(m_queryModel->index(row, 10)).toString();
+        obj["fcc"] = m_queryModel->data(m_queryModel->index(row, 12)).toString();
+        obj["baseType"] = m_queryModel->data(m_queryModel->index(row, 13)).toString();
+        obj["hlg"] = m_queryModel->data(m_queryModel->index(row, 14)).toInt();
         result.append(obj);
     }
     return result;
@@ -458,18 +458,19 @@ QJsonArray ManagerBackend::getBrowseData()
 void ManagerBackend::sortBrowseData(int column, bool ascending)
 {
     if (!m_queryModel || !m_dbManager) return;
-    //列映射：0=channelId, 1=name, 2=group, 3=ip, 4=port, 5=width, 6=height, 7=fps, 8=type
-    QString sql = "SELECT ti.id, ti.channel_id, ti.name, ti.\"group\", COALESCE(NULLIF(tsi.ip, ''), tsi.source_url) AS ip, "
-        + Database::sourceUrlPortExpression() + " AS port, "
-                  "tsi.width, tsi.height, tsi.fps, st.name || CASE WHEN tsi.hlg = 1 THEN '(HLG)' ELSE '' END as type, tsi.notes, "
-                  "tsi.source_url AS source_url "
-                  "FROM tv_info ti "
-                  "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
-                  "JOIN source_type st ON st.id = tsi.type ";
-    QString order;
-    QString dir = ascending ? "ASC" : "DESC";
+    m_browseSortColumn = column;
+    m_browseSortAscending = ascending;
+    refreshBrowseTable();
+    emit browseDataChanged();
+}
 
-    switch (column) {
+void ManagerBackend::refreshBrowseTable()
+{
+    //列映射：0=channelId, 1=name, 2=group, 3=ip, 4=port, 5=width, 6=height, 7=fps, 8=type
+    QString order;
+    const QString dir = m_browseSortAscending ? "ASC" : "DESC";
+
+    switch (m_browseSortColumn) {
     case 0: order = "ORDER BY ti.channel_id " + dir + ", tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
     case 1: order = "ORDER BY ti.name " + dir + ", tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
     case 2: order = "ORDER BY ti.\"group\" " + dir + ", ti.channel_id ASC"; break;
@@ -484,8 +485,7 @@ void ManagerBackend::sortBrowseData(int column, bool ascending)
     default: order = "ORDER BY ti.channel_id " + dir + ", tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
     }
 
-    m_queryModel->setQuerySql(Database::withSourceEndpoints(sql + order), *m_dbManager->database());
-    emit browseDataChanged();
+    m_queryModel->setQuerySql(Database::withSourceEndpoints(browseSelect() + order), *m_dbManager->database());
 }
 
 QJsonArray ManagerBackend::getChannelData()
@@ -576,31 +576,16 @@ QVariantMap ManagerBackend::exportLogs(const QString &directory)
             {QStringLiteral("path"), path}, {QStringLiteral("error"), error}};
 }
 
-void ManagerBackend::exportM3u(const QString &filePath)
+static bool hasSourceFcc(const QJsonObject &source)
 {
-    Export::ExportOptions opts;
-    opts.catchup = m_config->catchupTemplate();
-    opts.urlPrefix = m_config->httpUrl();
-    opts.urlType = "udp";
-    opts.fccUrl = m_config->fccUrl();
-    opts.fccEnabled = m_config->fccEnabled();
-    opts.addLogo = m_config->addLogoEnabled();
-    opts.addHdSuffix = m_config->addHdSuffix();
-    opts.mergeChannels = m_config->mergeChannels();
-    opts.logoBaseUrl = m_config->fileUrl();
-    opts.groups = m_config->selectedGroups();
+    return !source.value("fcc").toString().trimmed().isEmpty()
+        || (!source.value("source_url_converted").toBool()
+            && !Core::FccUrl::value(source.value("source_url").toString()).isEmpty());
+}
 
-    const auto qualities = m_config->exportQualities();
-
-    QVector<QJsonObject> selectedSources;
-    for (const QString &group : opts.groups) {
-        const auto list = filterByExportQuality(m_sourceRepo->getTvListByGroup(group, true), qualities);
-        for (const QJsonValue &val : list) {
-            selectedSources.append(val.toObject());
-        }
-    }
-
-    auto hostLess = [](const QString &left, const QString &right) {
+static QJsonArray sortedPlaylistSources(QVector<QJsonObject> sources, bool ipv6BeforeDomain)
+{
+    auto compareHosts = [ipv6BeforeDomain](const QString &left, const QString &right) {
         auto ipv4Octets = [](const QString &host, QList<int> *octets) {
             const QStringList parts = host.split('.');
             if (parts.size() != 4) return false;
@@ -617,34 +602,64 @@ void ManagerBackend::exportM3u(const QString &filePath)
         QList<int> rightOctets;
         const bool leftIsIpv4 = ipv4Octets(left, &leftOctets);
         const bool rightIsIpv4 = ipv4Octets(right, &rightOctets);
-        if (leftIsIpv4 != rightIsIpv4) return leftIsIpv4;
+        if (leftIsIpv4 != rightIsIpv4) return leftIsIpv4 ? -1 : 1;
         if (leftIsIpv4) {
             for (qsizetype i = 0; i < leftOctets.size(); ++i) {
                 if (leftOctets.at(i) != rightOctets.at(i))
-                    return leftOctets.at(i) < rightOctets.at(i);
+                    return leftOctets.at(i) - rightOctets.at(i);
             }
+        } else if (ipv6BeforeDomain && left.contains(':') != right.contains(':')) {
+            return left.contains(':') ? -1 : 1;
         }
-        return QString::compare(left, right, Qt::CaseInsensitive) < 0;
+        return QString::compare(left, right, Qt::CaseInsensitive);
     };
-    std::stable_sort(selectedSources.begin(), selectedSources.end(),
+    std::stable_sort(sources.begin(), sources.end(),
                      [&](const QJsonObject &left, const QJsonObject &right) {
         if (left.value("channel_id").toInt() != right.value("channel_id").toInt())
             return left.value("channel_id").toInt() < right.value("channel_id").toInt();
         if (left.value("type").toInt() != right.value("type").toInt())
             return left.value("type").toInt() > right.value("type").toInt();
-        if (left.value("fps").toInt() != right.value("fps").toInt())
-            return left.value("fps").toInt() > right.value("fps").toInt();
         if (left.value("hlg").toInt() != right.value("hlg").toInt())
             return left.value("hlg").toInt() > right.value("hlg").toInt();
-        return hostLess(left.value("ip").toString(), right.value("ip").toString());
+        const bool leftHasFcc = hasSourceFcc(left);
+        const bool rightHasFcc = hasSourceFcc(right);
+        if (leftHasFcc != rightHasFcc) return leftHasFcc;
+        const int hostOrder = compareHosts(left.value("ip").toString(), right.value("ip").toString());
+        if (hostOrder != 0) return hostOrder < 0;
+        // Resolve equal hosts without falling back to the repository's FPS order.
+        return left.value("source_url").toString() < right.value("source_url").toString();
     });
 
     QJsonArray channelList;
-    for (const auto &source : selectedSources)
+    for (const auto &source : sources)
         channelList.append(source);
+    return channelList;
+}
+
+void ManagerBackend::exportM3u(const QString &filePath)
+{
+    Export::ExportOptions opts;
+    opts.catchup = m_config->catchupTemplate();
+    opts.urlPrefix = m_config->httpUrl();
+    opts.urlType = "udp";
+    opts.fccUrl = m_config->fccUrl();
+    opts.fccEnabled = m_config->fccEnabled();
+    opts.addLogo = m_config->addLogoEnabled();
+    opts.addHdSuffix = m_config->addHdSuffix();
+    opts.mergeChannels = m_config->mergeChannels();
+    opts.logoBaseUrl = m_config->fileUrl();
+    opts.groups = m_config->selectedGroups();
+
+    const auto qualities = m_config->exportQualities();
+    QVector<QJsonObject> selectedSources;
+    for (const QString &group : opts.groups) {
+        const auto list = filterByExportQuality(m_sourceRepo->getTvListByGroup(group, true), qualities);
+        for (const QJsonValue &val : list)
+            selectedSources.append(val.toObject());
+    }
 
     Export::M3uExporter exporter;
-    exporter.exportToFile(filePath, channelList, opts);
+    exporter.exportToFile(filePath, sortedPlaylistSources(std::move(selectedSources), false), opts);
 }
 
 void ManagerBackend::exportTxt(const QString &filePath)
@@ -663,7 +678,11 @@ void ManagerBackend::exportTxt(const QString &filePath)
     for (const QString &group : opts.groups) {
         const auto list = filterByExportQuality(m_sourceRepo->getTvListByGroup(group, false), qualities);
         if (!list.isEmpty()) {
-            groupedLists[group] = list;
+            QVector<QJsonObject> selectedSources;
+            selectedSources.reserve(list.size());
+            for (const QJsonValue &val : list)
+                selectedSources.append(val.toObject());
+            groupedLists[group] = sortedPlaylistSources(std::move(selectedSources), true);
         }
     }
 
@@ -711,6 +730,7 @@ void ManagerBackend::loadCheckSource()
     m_dbHeight = m_checkHeight = source.value("height").toInt();
     m_dbFps = m_checkFps = source.value("fps").toInt();
     m_dbHlg = m_checkHlg = source.value("hlg").toInt(-1);
+    m_dbFcc = m_checkFcc = source.value("fcc").toString().trimmed();
     m_dbSourceUrlConverted = m_checkSourceUrlConverted = source.value("source_url_converted").toBool();
     m_checkCatchupEnabled = source.value("catchup_enabled").toBool();
     m_checkName = source.value("name").toString();
@@ -726,6 +746,7 @@ void ManagerBackend::loadCheckSource()
     emit checkHeightChanged();
     emit checkFpsChanged();
     emit checkHlgChanged();
+    emit checkFccChanged();
     emit checkSourceUrlConvertedChanged();
     emit checkCatchupEnabledChanged();
     emit checkNameChanged();
@@ -794,8 +815,8 @@ void ManagerBackend::checkCatchup()
     const QString rewritten = rule.rewriteSourceUrl(source);
     QString error;
     const QString url = rewritten.isEmpty() ? QString()
-        : Logic::CheckService::buildUrl(rewritten, m_checkSourceUrlConverted, m_config->httpUrl(),
-                                       false, {}, &error);
+        : Logic::CheckService::buildUrl(Core::FccUrl::withoutFcc(rewritten), m_checkSourceUrlConverted,
+                                       m_config->httpUrl(), {}, &error);
     const QString request = Core::CatchupTemplate::appendQuery(url, rule.renderQuery(start, end));
     if (request.isEmpty()) {
         emit streamCheckFailed(error.isEmpty() ? tr("当前源地址与回看模板不匹配。") : error);
@@ -830,6 +851,7 @@ bool ManagerBackend::submitCheck()
     tvSource.port = source.value("port").toInt();
     tvSource.sourceUrl = source.value("source_url").toString();
     tvSource.sourceUrlConverted = m_checkSourceUrlConverted;
+    if (checkFccChangedFromSaved()) tvSource.fcc = m_checkFcc.trimmed();
     tvSource.width = m_checkWidth;
     tvSource.height = m_checkHeight;
     tvSource.fps = m_checkFps;
@@ -845,6 +867,11 @@ bool ManagerBackend::submitCheck()
         m_dbHeight = m_checkHeight;
         m_dbFps = m_checkFps;
         m_dbHlg = m_checkHlg;
+        m_dbFcc = m_checkFcc.trimmed();
+        if (m_checkFcc != m_dbFcc) {
+            m_checkFcc = m_dbFcc;
+            emit checkFccChanged();
+        }
         emit dbHlgChanged();
         m_dbSourceUrlConverted = m_checkSourceUrlConverted;
         emit dbSourceUrlConvertedChanged();
@@ -858,6 +885,7 @@ bool ManagerBackend::submitCheck()
         updatedSource["fps"] = m_checkFps;
         updatedSource["type"] = m_checkSourceType;
         updatedSource["hlg"] = m_checkHlg;
+        updatedSource["fcc"] = m_dbFcc;
         updatedSource["source_url_converted"] = m_checkSourceUrlConverted;
         m_checkList[m_checkIndex] = updatedSource;
         m_checkListModel->updateSource(m_checkIndex, updatedSource);
@@ -993,6 +1021,11 @@ bool ManagerBackend::updateChannel(int id, const QString &field, const QString &
     return true;
 }
 
+QStringList ManagerBackend::matchChannelNames(const QString &text)
+{
+    return m_channelRepo ? m_channelRepo->searchNames(text, 12) : QStringList{};
+}
+
 bool ManagerBackend::channelExists(const QString &name)
 {
     if (!m_channelRepo) return false;
@@ -1042,13 +1075,7 @@ QString ManagerBackend::validateSourceType(int type, int width, int height)
 
 void ManagerBackend::sortBrowseTable(int column)
 {
-    QString sql = "SELECT ti.id, ti.channel_id, ti.name, ti.\"group\", COALESCE(NULLIF(tsi.ip, ''), tsi.source_url) AS ip, "
-        + Database::sourceUrlPortExpression() + " AS port, "
-                  "tsi.width, tsi.height, tsi.fps, st.name || CASE WHEN tsi.hlg = 1 THEN '(HLG)' ELSE '' END as type, tsi.notes, "
-                  "tsi.source_url AS source_url "
-                  "FROM tv_info ti "
-                  "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
-                  "JOIN source_type st ON st.id = tsi.type ";
+    QString sql = browseSelect();
 
     switch (column) {
     case 1: sql += "ORDER BY ti.channel_id, tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"; break;
@@ -1137,20 +1164,6 @@ void ManagerBackend::resetDatabase()
     m_dbManager->resetToDefault();
     refreshBrowseTable();
     refreshChannelTable();
-}
-
-void ManagerBackend::refreshBrowseTable()
-{
-    m_queryModel->setQuerySql(Database::withSourceEndpoints(
-        "SELECT ti.id, ti.channel_id, ti.name, ti.\"group\", COALESCE(NULLIF(tsi.ip, ''), tsi.source_url) AS ip, "
-        + Database::sourceUrlPortExpression() + " AS port, "
-        "tsi.width, tsi.height, tsi.fps, st.name || CASE WHEN tsi.hlg = 1 THEN '(HLG)' ELSE '' END as type, tsi.notes, "
-        "tsi.source_url AS source_url "
-        "FROM tv_info ti "
-        "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
-        "JOIN source_type st ON st.id = tsi.type "
-        "ORDER BY ti.channel_id, tsi.width DESC, tsi.fps DESC, (tsi.hlg = 1) DESC"),
-        *m_dbManager->database());
 }
 
 void ManagerBackend::refreshChannelTable()
@@ -1336,15 +1349,19 @@ void ManagerBackend::onExportFinished()
 
 bool ManagerBackend::buildCheckUrl()
 {
-    m_currentCheckUrl.clear();
+    QString url;
     m_checkUrlError.clear();
     if (m_config && m_checkIndex >= 0 && m_checkIndex < m_checkList.size()) {
-        m_currentCheckUrl = Logic::CheckService::buildUrl(
+        url = Logic::CheckService::buildUrl(
             m_checkList[m_checkIndex].toObject().value("source_url").toString(),
             m_checkSourceUrlConverted, m_config->httpUrl(),
-            m_config->fccEnabled(), m_config->fccUrl(), &m_checkUrlError);
+            Core::FccUrl::effectiveEndpoint(m_config->fccEnabled(), m_config->fccUrl(), m_checkFcc),
+            &m_checkUrlError);
     }
-    emit checkUrlChanged();
+    if (m_currentCheckUrl != url) {
+        m_currentCheckUrl = url;
+        emit checkUrlChanged();
+    }
     return !m_currentCheckUrl.isEmpty();
 }
 

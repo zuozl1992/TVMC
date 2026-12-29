@@ -12,7 +12,9 @@ extern "C" {
 
 #include <QElapsedTimer>
 #include <QList>
+#include <QScopeGuard>
 #include <cerrno>
+#include <memory>
 
 namespace Iptv::Multimedia {
 
@@ -25,6 +27,9 @@ int VideoDecoder::interruptCallback(void *opaque)
 {
     auto *decoder = static_cast<VideoDecoder *>(opaque);
     if (decoder->m_interrupted && decoder->m_interrupted()) return 1;
+    // Do not spend another full read timeout waiting for a post-FCC key frame.
+    if (decoder->m_fccConfirmTimer.isValid() && decoder->m_fccConfirmTimer.hasExpired(8000))
+        return 1;
     if (decoder->m_phaseTimer.isValid() && decoder->m_phaseTimer.hasExpired(60000)) {
         decoder->m_phaseTimedOut = true;
         return 1;
@@ -135,16 +140,65 @@ bool VideoDecoder::findVideoStream()
     return true;
 }
 
-bool VideoDecoder::decodeKeyFrame()
+bool VideoDecoder::decodeKeyFrame(bool confirmAfterFcc)
 {
     if (!m_formatCtx || !m_codecCtx || !m_frame)
         return fail(AVERROR(EINVAL), QStringLiteral("decode"));
     int lastDecodeError = AVERROR_INVALIDDATA;
     m_phaseTimer.restart();
+    const auto resetFccTimer = qScopeGuard([this] { m_fccConfirmTimer.invalidate(); });
+    const auto releaseFrame = [](AVFrame *frame) { av_frame_free(&frame); };
+    std::unique_ptr<AVFrame, decltype(releaseFrame)> firstKeyFrame(nullptr, releaseFrame);
+    const auto timeBase = m_formatCtx->streams[m_videoStreamIndex]->time_base;
+    const auto pastFccWarmup = [&](const AVFrame *frame) {
+        const auto first = firstKeyFrame->best_effort_timestamp;
+        const auto current = frame->best_effort_timestamp;
+        if (first == AV_NOPTS_VALUE || current == AV_NOPTS_VALUE)
+            return m_fccConfirmTimer.hasExpired(2000);
+        const auto delay = av_rescale_q(2, AVRational{1, 1}, timeBase);
+        return current >= av_sat_add64(first, delay);
+    };
     
+    // Keep reading in small batches during the FCC window, including at high frame rates.
+    const auto receiveKeyFrame = [&]() -> AVFrame * {
+        while (!interruptCallback(this)) {
+            AVFrame *decoded = av_frame_alloc();
+            if (!decoded) {
+                lastDecodeError = AVERROR(ENOMEM);
+                break;
+            }
+            const int ret = avcodec_receive_frame(m_codecCtx, decoded);
+            if (ret != 0) {
+                if (ret != AVERROR(EAGAIN)) lastDecodeError = ret;
+                av_frame_free(&decoded);
+                break;
+            }
+
+            if (!(decoded->flags & AV_FRAME_FLAG_KEY) || (decoded->flags & AV_FRAME_FLAG_CORRUPT)) {
+                av_frame_free(&decoded);
+                continue;
+            }
+            if (confirmAfterFcc && !firstKeyFrame) {
+                firstKeyFrame.reset(decoded);
+                m_fccConfirmTimer.start();
+                continue;
+            }
+            if (firstKeyFrame && !pastFccWarmup(decoded)) {
+                av_frame_free(&decoded);
+                continue;
+            }
+            return decoded;
+        }
+        return nullptr;
+    };
+
+    bool inputEnded = false;
     //读取数据包并解码关键帧
-    for (int attempt = 0; attempt < 10; ++attempt) {
-        if (interruptCallback(this)) return fail(AVERROR_EXIT, QStringLiteral("decode"));
+    for (int attempt = 0; attempt < (firstKeyFrame ? 100 : 10); ++attempt) {
+        if (interruptCallback(this)) {
+            lastDecodeError = AVERROR_EXIT;
+            break;
+        }
         QList<AVPacket *> packets;
         int count = 500;
         int keyFrames = 0;
@@ -165,6 +219,7 @@ bool VideoDecoder::decodeKeyFrame()
             int ret = av_read_frame(m_formatCtx, pkt);
             if (ret != 0) {
                 lastDecodeError = ret;
+                inputEnded = ret == AVERROR_EOF;
                 av_packet_free(&pkt);
                 break;
             }
@@ -198,10 +253,8 @@ bool VideoDecoder::decodeKeyFrame()
             packets.insert(i, pkt);
             
             if (packets.size() >= 100) break;
-            if (nonKeyAfterKey >= 8 && keyFrames >= 1) break;
+            if (nonKeyAfterKey >= 8 && (keyFrames >= 1 || firstKeyFrame)) break;
         }
-        
-        if (packets.isEmpty()) continue;
         
         //解码数据包，查找关键帧
         AVFrame *decodedFrame = nullptr;
@@ -229,35 +282,7 @@ bool VideoDecoder::decodeKeyFrame()
                 break;
             }
             
-            while (true) {
-                if (interruptCallback(this)) {
-                    lastDecodeError = AVERROR_EXIT;
-                    break;
-                }
-                decodedFrame = av_frame_alloc();
-                if (!decodedFrame) {
-                    lastDecodeError = AVERROR(ENOMEM);
-                    break;
-                }
-                ret = avcodec_receive_frame(m_codecCtx, decodedFrame);
-                if (ret != 0) {
-                    if (ret != AVERROR(EAGAIN)) lastDecodeError = ret;
-                    av_frame_free(&decodedFrame);
-                    decodedFrame = nullptr;
-                    break;
-                }
-                
-                //跳过非关键帧和损坏帧
-                if (!(decodedFrame->flags & AV_FRAME_FLAG_KEY) ||
-                    (decodedFrame->flags & AV_FRAME_FLAG_CORRUPT)) {
-                    av_frame_free(&decodedFrame);
-                    decodedFrame = nullptr;
-                    continue;
-                }
-                
-                break;
-            }
-            
+            decodedFrame = receiveKeyFrame();
             if (decodedFrame) break;
         }
         
@@ -268,47 +293,59 @@ bool VideoDecoder::decodeKeyFrame()
             av_packet_free(&pkt);
         }
         
-        if (decodedFrame) {
-            m_streamInfo.hlg = FfmpegUtils::hlgStatus(decodedFrame->color_trc);
-            m_streamInfo.width = decodedFrame->width;
-            m_streamInfo.height = decodedFrame->height;
-            //创建像素格式转换上下文（转为BGRA）
-            SwsContext *swsCtx = sws_getContext(
-                m_streamInfo.width, m_streamInfo.height,
-                static_cast<AVPixelFormat>(decodedFrame->format),
-                m_streamInfo.width, m_streamInfo.height,
-                AV_PIX_FMT_BGRA, SWS_BICUBIC, nullptr, nullptr, nullptr);
-            
-            if (!swsCtx) {
-                av_frame_free(&decodedFrame);
-                return fail(AVERROR(EINVAL), QStringLiteral("convert_frame"));
+        if (decodedFrame)
+            return convertPreview(decodedFrame, FfmpegUtils::hlgStatus(decodedFrame->color_trc));
+        if (inputEnded) {
+            if (!interruptCallback(this) && avcodec_send_packet(m_codecCtx, nullptr) >= 0) {
+                if (auto *frame = receiveKeyFrame())
+                    return convertPreview(frame, FfmpegUtils::hlgStatus(frame->color_trc));
             }
-            
-            //分配输出缓冲区
-            freeFrameData();
-            m_frameData = new uchar[m_streamInfo.width * m_streamInfo.height * 4];
-            
-            uint8_t *data[AV_NUM_DATA_POINTERS] = {0};
-            data[0] = m_frameData;
-            
-            int linesize[AV_NUM_DATA_POINTERS] = {0};
-            linesize[0] = m_streamInfo.width * 4;
-            
-            //执行像素格式转换
-            int h = sws_scale(swsCtx, decodedFrame->data, decodedFrame->linesize,
-                              0, decodedFrame->height, data, linesize);
-            
-            av_frame_free(&decodedFrame);
-            sws_freeContext(swsCtx);
-            
-            if (h > 0) {
-                return true;
-            }
-            lastDecodeError = h < 0 ? h : AVERROR_INVALIDDATA;
+            break;
         }
     }
-    
+
+    // The first preview is still useful, but it cannot identify the live transfer function.
+    if (firstKeyFrame && !(m_interrupted && m_interrupted()))
+        return convertPreview(firstKeyFrame.release(), -1);
     return fail(lastDecodeError, QStringLiteral("decode"));
+}
+
+bool VideoDecoder::convertPreview(AVFrame *decodedFrame, int hlg)
+{
+    m_streamInfo.hlg = hlg;
+    m_streamInfo.width = decodedFrame->width;
+    m_streamInfo.height = decodedFrame->height;
+    //创建像素格式转换上下文（转为BGRA）
+    SwsContext *swsCtx = sws_getContext(
+        m_streamInfo.width, m_streamInfo.height,
+        static_cast<AVPixelFormat>(decodedFrame->format),
+        m_streamInfo.width, m_streamInfo.height,
+        AV_PIX_FMT_BGRA, SWS_BICUBIC, nullptr, nullptr, nullptr);
+
+    if (!swsCtx) {
+        av_frame_free(&decodedFrame);
+        return fail(AVERROR(EINVAL), QStringLiteral("convert_frame"));
+    }
+
+    //分配输出缓冲区
+    freeFrameData();
+    m_frameData = new uchar[m_streamInfo.width * m_streamInfo.height * 4];
+
+    uint8_t *data[AV_NUM_DATA_POINTERS] = {0};
+    data[0] = m_frameData;
+
+    int linesize[AV_NUM_DATA_POINTERS] = {0};
+    linesize[0] = m_streamInfo.width * 4;
+
+    //执行像素格式转换
+    int h = sws_scale(swsCtx, decodedFrame->data, decodedFrame->linesize,
+                      0, decodedFrame->height, data, linesize);
+
+    av_frame_free(&decodedFrame);
+    sws_freeContext(swsCtx);
+
+    if (h > 0) return true;
+    return fail(h < 0 ? h : AVERROR_INVALIDDATA, QStringLiteral("convert_frame"));
 }
 
 bool VideoDecoder::fail(int code, const QString &stage)

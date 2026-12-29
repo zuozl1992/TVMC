@@ -57,6 +57,7 @@ bool SchemaManager::ensureSchema(QSqlDatabase &db)
         "  source_url TEXT DEFAULT NULL,"
         "  source_url_converted INTEGER NOT NULL DEFAULT 0 CHECK (source_url_converted IN (0, 1)),"
         "  catchup_enabled INTEGER NOT NULL DEFAULT 0 CHECK (catchup_enabled IN (0, 1)),"
+        "  fcc TEXT DEFAULT NULL,"
         "  CONSTRAINT tv_source_info_ibfk_1 FOREIGN KEY (tv_id) REFERENCES tv_info (id) "
         "    ON DELETE CASCADE ON UPDATE CASCADE,"
         "  CONSTRAINT tv_source_info_ibfk_2 FOREIGN KEY (type) REFERENCES source_type (id) "
@@ -71,6 +72,7 @@ bool SchemaManager::ensureSchema(QSqlDatabase &db)
     bool hasSourceUrlColumn = false;
     bool hasConvertedColumn = false;
     bool hasCatchupColumn = false;
+    bool hasFccColumn = false;
     bool hasIpColumn = false;
     bool hasPortColumn = false;
     if (!query.exec("PRAGMA table_info(tv_source_info)")) {
@@ -87,6 +89,8 @@ bool SchemaManager::ensureSchema(QSqlDatabase &db)
             hasConvertedColumn = true;
         if (query.value(1).toString() == QLatin1String("catchup_enabled"))
             hasCatchupColumn = true;
+        if (query.value(1).toString() == QLatin1String("fcc"))
+            hasFccColumn = true;
         if (query.value(1).toString() == QLatin1String("ip"))
             hasIpColumn = true;
         if (query.value(1).toString() == QLatin1String("port"))
@@ -120,6 +124,10 @@ bool SchemaManager::ensureSchema(QSqlDatabase &db)
         qCritical() << "Failed to add catchup marker:" << query.lastError().text();
         return false;
     }
+    if (!hasFccColumn && !query.exec("ALTER TABLE tv_source_info ADD COLUMN fcc TEXT DEFAULT NULL")) {
+        qCritical() << "Failed to add per-source FCC column:" << query.lastError().text();
+        return false;
+    }
     if (hasIpColumn) {
         if (!query.exec("SELECT id FROM tv_source_info WHERE ip IS NOT NULL AND ip != '' "
                         "AND (port IS NULL OR port < 1 OR port > 65535) LIMIT 1")) {
@@ -141,6 +149,7 @@ bool SchemaManager::ensureSchema(QSqlDatabase &db)
                 "source_url TEXT DEFAULT NULL,"
                 "source_url_converted INTEGER NOT NULL DEFAULT 0 CHECK (source_url_converted IN (0, 1)),"
                 "catchup_enabled INTEGER NOT NULL DEFAULT 0 CHECK (catchup_enabled IN (0, 1)),"
+                "fcc TEXT DEFAULT NULL,"
                 "FOREIGN KEY (tv_id) REFERENCES tv_info (id) ON DELETE CASCADE ON UPDATE CASCADE,"
                 "FOREIGN KEY (type) REFERENCES source_type (id) ON DELETE RESTRICT ON UPDATE RESTRICT)")) {
             qCritical() << "Failed to create source table without legacy columns:" << query.lastError().text();
@@ -151,7 +160,7 @@ bool SchemaManager::ensureSchema(QSqlDatabase &db)
         if (!query.exec("INSERT INTO tv_source_info_new "
                         "SELECT id, tv_id, width, height, fps, last_check_date, type, notes, hlg, "
                         "CASE WHEN ip IS NOT NULL AND ip != '' THEN 'udp://' || ip || ':' || port ELSE source_url END, "
-                        "CASE WHEN ip IS NOT NULL AND ip != '' THEN 1 ELSE source_url_converted END, catchup_enabled "
+                        "CASE WHEN ip IS NOT NULL AND ip != '' THEN 1 ELSE source_url_converted END, catchup_enabled, fcc "
                         "FROM tv_source_info")) {
             qCritical() << "Failed to copy source rows during migration:" << query.lastError().text();
             return false;
@@ -182,7 +191,7 @@ bool SchemaManager::ensureSchema(QSqlDatabase &db)
     const int version = currentVersion(db);
     if (version < 0)
         return false;
-    if (version < 5 && !query.exec("PRAGMA user_version = 5")) {
+    if (version < 6 && !query.exec("PRAGMA user_version = 6")) {
         qCritical() << "Failed to set schema version:" << query.lastError().text();
         return false;
     }
@@ -192,8 +201,8 @@ bool SchemaManager::ensureSchema(QSqlDatabase &db)
         return false;
     }
     rollback.dismiss();
-    if (version < 5)
-        qInfo() << "Database schema upgraded from" << version << "to 5";
+    if (version < 6)
+        qInfo() << "Database schema upgraded from" << version << "to 6";
     return true;
 }
 
