@@ -1,0 +1,13 @@
+m3u_path = "input/ks_dx2.m3u"
+output_dir = "publish"
+# Set output_dir = "." and publish_directly = true for an existing HTTP root.
+epg_url = "https://example.com/guide.xml.gz"
+timezone = "Asia/Shanghai"
+update_times = ["06:00", "14:00", "22:00"]
+
+[plex]
+base_url = "http://plex-tuner.example.com:8080"
+device_id = "10500009"
+name = "HOME_HUB IPTV"
+include_logos = true
+# proxy_url = "http://iptv-proxy.example.com:8081"
