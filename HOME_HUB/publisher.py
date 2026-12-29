@@ -38,6 +38,8 @@ class Settings:
     device_id: str
     name: str
     proxy_url: str | None
+    publish_directly: bool
+    include_logos: bool
 
 
 def load_config(path):
@@ -58,6 +60,12 @@ def load_config(path):
     if not re.fullmatch(r'[0-9a-fA-F]{8}', device_id):
         raise ValueError('plex.device_id must contain eight hexadecimal digits')
     proxy_url = plex.get('proxy_url')
+    publish_directly = data.get('publish_directly', False)
+    if not isinstance(publish_directly, bool):
+        raise ValueError('publish_directly must be true or false')
+    include_logos = plex.get('include_logos', True)
+    if not isinstance(include_logos, bool):
+        raise ValueError('plex.include_logos must be true or false')
     return Settings(
         m3u_path=path.parent / data['m3u_path'],
         output_dir=path.parent / data['output_dir'],
@@ -68,6 +76,8 @@ def load_config(path):
         device_id=device_id,
         name=plex.get('name', 'HOME_HUB IPTV'),
         proxy_url=parse_http_base(proxy_url) if proxy_url else None,
+        publish_directly=publish_directly,
+        include_logos=include_logos,
     )
 
 
@@ -101,6 +111,45 @@ def download_epg(url, destination):
             dest.write(chunk)
 
 
+def publish_files(settings, lineup, guide):
+    output = settings.output_dir
+    if settings.publish_directly:
+        with TemporaryDirectory(prefix='.home-hub-', dir=output) as temporary:
+            stage = Path(temporary)
+            write_export(stage, lineup, guide, base_url=settings.base_url,
+                         name=settings.name, device_id=settings.device_id)
+            for filename in ('xmltv.xml', 'lineup.json', 'lineup_status.json', 'discover.json'):
+                (stage / filename).replace(output / filename)
+        return
+
+    versions = output / '.versions'
+    versions.mkdir(exist_ok=True)
+    current = output / 'current'
+    previous = os.readlink(current) if current.is_symlink() else None
+    if current.exists() and previous is None:
+        raise ValueError('output/current must be absent or a symlink managed by HOME_HUB')
+    version = Path(mkdtemp(prefix='release-', dir=versions))
+    target = str(version.relative_to(output))
+    pending = output / f'.current-{version.name}'
+    try:
+        write_export(version, lineup, guide, base_url=settings.base_url,
+                     name=settings.name, device_id=settings.device_id)
+        version.chmod(0o755)
+        pending.symlink_to(target, target_is_directory=True)
+        pending.replace(current)
+    except Exception:
+        pending.unlink(missing_ok=True)
+        shutil.rmtree(version, ignore_errors=True)
+        raise
+
+    for old in versions.glob('release-*'):
+        if str(old.relative_to(output)) not in (target, previous) and not old.is_symlink():
+            try:
+                shutil.rmtree(old)
+            except OSError as error:
+                logging.warning('Could not remove old release %s: %s', old.name, error)
+
+
 def publish(settings):
     output = settings.output_dir
     output.mkdir(parents=True, exist_ok=True)
@@ -118,36 +167,12 @@ def publish(settings):
             source_path = Path(temporary) / 'epg.xml'
             download_epg(settings.epg_url, source_path)
             guide, matched = build_xmltv(entries, lineup, source_path,
-                                         fallback_id=FALLBACK_EPG_ID)
+                                         fallback_id=FALLBACK_EPG_ID,
+                                         include_logos=settings.include_logos)
 
-        versions = output / '.versions'
-        versions.mkdir(exist_ok=True)
-        current = output / 'current'
-        previous = os.readlink(current) if current.is_symlink() else None
-        if current.exists() and previous is None:
-            raise ValueError('output/current must be absent or a symlink managed by HOME_HUB')
-        version = Path(mkdtemp(prefix='release-', dir=versions))
-        target = str(version.relative_to(output))
-        pending = output / f'.current-{version.name}'
-        try:
-            write_export(version, lineup, guide, base_url=settings.base_url,
-                         name=settings.name, device_id=settings.device_id)
-            version.chmod(0o755)
-            pending.symlink_to(target, target_is_directory=True)
-            pending.replace(current)
-        except Exception:
-            pending.unlink(missing_ok=True)
-            shutil.rmtree(version, ignore_errors=True)
-            raise
-
-        for old in versions.glob('release-*'):
-            if str(old.relative_to(output)) not in (target, previous) and not old.is_symlink():
-                try:
-                    shutil.rmtree(old)
-                except OSError as error:
-                    logging.warning('Could not remove old release %s: %s', old.name, error)
+        publish_files(settings, lineup, guide)
         logging.info('Published %d channels, %d logos, %d direct EPG matches and %d using fallback %s',
-                     len(lineup), sum(bool(entry[4]) for entry in entries),
+                     len(lineup), len(guide.findall('./channel/icon')),
                      len(matched), len(lineup) - len(matched), FALLBACK_EPG_ID)
 
 

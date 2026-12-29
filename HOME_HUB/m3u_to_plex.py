@@ -6,7 +6,7 @@ from collections import defaultdict
 import json
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
+from urllib.parse import quote, unquote_plus, urlsplit, urlunsplit
 import xml.etree.ElementTree as ET
 
 
@@ -85,6 +85,16 @@ def read_playlist(path, proxy_url):
     return entries
 
 
+def plex_stream_url(url):
+    parts = urlsplit(url)
+    # Plex appends ?transcode=heavy. The IPTV proxy rejects that suffix in an FCC endpoint.
+    parameters = parts.query.split('&')
+    retained = [item for item in parameters if unquote_plus(item.partition('=')[0]).lower() != 'fcc']
+    if retained == parameters:
+        return url
+    return urlunsplit(parts._replace(query='&'.join(retained)))
+
+
 def build_lineup(entries):
     reserved = {number for _, number, _, _, _ in entries if number is not None}
     used = set()
@@ -97,7 +107,8 @@ def build_lineup(entries):
             number = str(next_number)
             next_number += 1
         used.add(number)
-        lineup.append({'GuideNumber': number, 'GuideName': name or f'Channel {number}', 'URL': url})
+        lineup.append({'GuideNumber': number, 'GuideName': name or f'Channel {number}',
+                       'URL': plex_stream_url(url)})
     return lineup
 
 
@@ -107,15 +118,26 @@ def copy_programme(guide, programme, number):
     exported.extend(programme)
 
 
-def build_xmltv(entries, lineup, source_path, *, fallback_id=None):
+def xmltv_icon_url(url):
+    parts = urlsplit(url)
+    if parts.scheme not in ('http', 'https') or url.isascii() and ' ' not in url:
+        return url
+    return urlunsplit(parts._replace(
+        path=quote(parts.path, safe="/%:@!$&'()*+,;="),
+        query=quote(parts.query, safe="%/?@!$&'()*+,;=:"),
+        fragment=quote(parts.fragment, safe="%/?@!$&'()*+,;=:"),
+    ))
+
+
+def build_xmltv(entries, lineup, source_path, *, fallback_id=None, include_logos=True):
     guide = ET.Element('tv', {'generator-info-name': 'HOME_HUB'})
     channel_numbers = defaultdict(list)
     for (_, _, _, guide_id, logo), row in zip(entries, lineup):
         number = row['GuideNumber']
         channel = ET.SubElement(guide, 'channel', id=number)
         ET.SubElement(channel, 'display-name').text = row['GuideName']
-        if logo:
-            ET.SubElement(channel, 'icon', src=logo)
+        if include_logos and logo:
+            ET.SubElement(channel, 'icon', src=xmltv_icon_url(logo))
         if guide_id:
             channel_numbers[guide_id].append(number)
 
