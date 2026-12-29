@@ -1,0 +1,11 @@
+services:
+  publisher:
+    build: .
+    init: true
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ${HOME_HUB_DATA_DIR:-./data}
+        target: /data
+        bind:
+          create_host_path: false

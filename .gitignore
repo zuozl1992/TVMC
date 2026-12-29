@@ -57,13 +57,26 @@ qrc_*.cpp
 logs/
 .mimocode/
 
-# Keep only the five published root entries in version control.
+# Keep only published root entries in version control.
 /*
 !/.gitignore
 !/README.md
 !/README_EN.md
 !/TVMC/
 !/docs/
+!/HOME_HUB/
+
+# Publish HOME_HUB source and the example configuration. Keep deployment data local.
+/HOME_HUB/*
+!/HOME_HUB/.dockerignore
+!/HOME_HUB/Dockerfile
+!/HOME_HUB/README.md
+!/HOME_HUB/compose.yaml
+!/HOME_HUB/m3u_to_plex.py
+!/HOME_HUB/publisher.py
+!/HOME_HUB/data/
+/HOME_HUB/data/*
+!/HOME_HUB/data/config.example.toml
 
 # Local sync metadata and Finder custom icons, at any depth.
 .SynologyWorkingDirectory/
