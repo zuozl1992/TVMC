@@ -23,6 +23,7 @@
 #include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QTextStream>
+#include <QTimeZone>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -974,6 +975,130 @@ private slots:
         backend.exportTxt(txtPath);
         QCOMPARE(readUrls(m3uPath, false), (QStringList{secondaryUrl}));
         QCOMPARE(readUrls(txtPath, true), (QStringList{secondaryUrl}));
+    }
+
+    void catchupPreviewRendersAptvUtcPlaceholders()
+    {
+        const auto zone = QTimeZone::fromSecondsAheadOfUtc(8 * 3600);
+        const QDateTime start(QDate(2026, 12, 29), QTime(22, 0), zone);
+        const QDateTime end(QDate(2026, 12, 30), QTime(0, 30), zone);
+        const Iptv::Core::CatchupTemplate utc{
+            "?Playtype=1&Playseek=${(b)yyyyMMddHHmmss:utc}-${(e)yyyyMMddHHmmss:utc}", {}, {}};
+        QVERIFY(utc.isValid());
+        QCOMPARE(utc.renderQuery(start, end), QStringLiteral("?Playtype=1&Playseek=20261229140000-20261229163000"));
+
+        const Iptv::Core::CatchupTemplate local{
+            "?Playtype=1&Playseek=${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}", {}, {}};
+        QVERIFY(local.isValid());
+        QCOMPARE(local.renderQuery(start, end), QStringLiteral("?Playtype=1&Playseek=20261229220000-20261230003000"));
+    }
+
+    void m3uExportCanMatchCatchupBeforeMerging()
+    {
+        const int main = m_service->getOrCreateChannel("Main", "央视");
+        const int duplicateId = m_service->getOrCreateChannel("Same EPG ID", "央视");
+        const int filtered = m_service->getOrCreateChannel("Filtered donor", "央视");
+        QVERIFY(main >= 0 && duplicateId >= 0 && filtered >= 0);
+        QVERIFY(m_channelRepo->updateField(main, "channelId", "7"));
+        QVERIFY(m_channelRepo->updateField(duplicateId, "channelId", "7"));
+
+        QSqlQuery insert(m_db);
+        QVERIFY(insert.prepare("INSERT INTO tv_source_info "
+            "(tv_id, source_url, width, height, hlg, type, catchup_enabled, source_url_converted, fcc, last_check_date) "
+            "VALUES (?, ?, ?, ?, ?, 2, ?, ?, ?, CURRENT_TIMESTAMP)"));
+        const auto add = [&](int channel, const QString &url, bool hlg, bool catchup,
+                             int width = 1920, int height = 1080, bool proxy = false) {
+            insert.bindValue(0, channel);
+            insert.bindValue(1, url);
+            insert.bindValue(2, width);
+            insert.bindValue(3, height);
+            insert.bindValue(4, int(hlg));
+            insert.bindValue(5, int(catchup));
+            insert.bindValue(6, int(proxy));
+            insert.bindValue(7, proxy ? QStringLiteral("fcc.example:15970") : QString());
+            return insert.exec();
+        };
+        const QString hlgLive = "udp://239.1.1.1:8000";
+        const QString exportedLive = "http://proxy.example:1234/udp/239.1.1.1:8000?fcc=fcc.example:15970";
+        const QString hlgDonor = "https://ott.example/PLTV/hlg.m3u8?token=a%2Bb&fcc=embedded";
+        const QString sdrLive = "https://live.example/sdr";
+        const QString sdrDonor = "https://ott.example/PLTV/sdr.m3u8";
+        const QString differentSize = "https://live.example/720p";
+        const QString unknownSize = "https://live.example/unknown";
+        const QString wrongChannel = "https://live.example/other";
+        const QString filteredLive = "https://live.example/filtered";
+        QVERIFY(add(main, hlgLive, true, false, 1920, 1080, true));
+        QVERIFY(add(main, "http://239.1.1.2/not-PLTV?fcc=embedded", true, true)); // Invalid template path.
+        QVERIFY(add(main, hlgDonor, true, true));
+        QVERIFY(add(main, sdrLive, false, false));
+        QVERIFY(add(main, sdrDonor, false, true));
+        QVERIFY(add(main, differentSize, false, false, 1280, 720));
+        QVERIFY(add(main, unknownSize, false, false, 0, 0));
+        QVERIFY(add(main, "https://ott.example/PLTV/unknown.m3u8", false, true, 0, 0));
+        QVERIFY(add(duplicateId, wrongChannel, false, false));
+        QVERIFY(add(filtered, filteredLive, false, false));
+        QVERIFY(add(filtered, "https://ott.example/PLTV/only-hlg.m3u8", true, true));
+
+        Iptv::Ui::ManagerBackend backend;
+        const QString configPath = m_temp->filePath("match-catchup.ini");
+        backend.initialize(configPath, m_db.databaseName());
+        backend.setSelectedGroups({"央视"});
+        backend.setExportQualities({"HD", "HLG"});
+        backend.setHttpUrl("http://proxy.example:1234");
+        const QString query = "?Playtype=1&Playseek=${(b)yyyyMMddHHmmss:utc}-${(e)yyyyMMddHHmmss:utc}";
+        backend.setCatchupTemplate(query, "/PLTV/", "/TVOD/");
+
+        const QString path = m_temp->filePath("catchup.m3u");
+        const auto exportPlaylist = [&] {
+            backend.exportM3u(path);
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly | QIODevice::Text)
+                ? QString::fromUtf8(file.readAll()).split('\n') : QStringList{};
+        };
+        const auto attributes = [](const QStringList &playlist, const QString &live) {
+            const auto index = playlist.indexOf(live);
+            return index > 0 ? playlist.at(index - 1) : QString();
+        };
+        const auto defaultCatchup = [](const QString &url) {
+            return QStringLiteral("catchup=\"default\" catchup-source=\"%1\"").arg(url);
+        };
+        const QString hlgCatchup = defaultCatchup(
+            "https://ott.example/TVOD/hlg.m3u8?token=a%2Bb&" + query.mid(1));
+        const QString sdrCatchup = defaultCatchup("https://ott.example/TVOD/sdr.m3u8" + query);
+
+        QVERIFY(!backend.autoMatchCatchup());
+        auto playlist = exportPlaylist();
+        QVERIFY(attributes(playlist, exportedLive).startsWith("#EXTINF:"));
+        QVERIFY(!attributes(playlist, exportedLive).contains("catchup="));
+        QVERIFY(attributes(playlist, hlgDonor).contains(hlgCatchup)); // Native catch-up still works.
+
+        backend.setAutoMatchCatchup(true);
+        QCOMPARE(QSettings(configPath, QSettings::IniFormat).value("set/out_auto_match_catchup").toBool(), true);
+        playlist = exportPlaylist();
+        QVERIFY(attributes(playlist, exportedLive).contains(hlgCatchup));
+        QVERIFY(attributes(playlist, sdrLive).contains(sdrCatchup)); // Prefer the same HLG status.
+        QVERIFY(attributes(playlist, filteredLive).contains(
+            defaultCatchup("https://ott.example/TVOD/only-hlg.m3u8" + query))); // Allow fallback HLG status.
+        for (const auto &live : {differentSize, unknownSize, wrongChannel}) {
+            QVERIFY(attributes(playlist, live).startsWith("#EXTINF:"));
+            QVERIFY(!attributes(playlist, live).contains("catchup="));
+        }
+
+        backend.setMergeChannels(true);
+        playlist = exportPlaylist();
+        QVERIFY(attributes(playlist, exportedLive).contains(hlgCatchup));
+        QVERIFY(!playlist.contains(hlgDonor));
+
+        backend.setMergeChannels(false);
+        backend.setExportQualities({"HD"});
+        playlist = exportPlaylist();
+        QVERIFY(attributes(playlist, filteredLive).startsWith("#EXTINF:"));
+        QVERIFY(!attributes(playlist, filteredLive).contains("catchup="));
+
+        backend.setCatchupTemplate({}, {}, {});
+        playlist = exportPlaylist();
+        QVERIFY(attributes(playlist, sdrLive).startsWith("#EXTINF:"));
+        QVERIFY(!attributes(playlist, sdrLive).contains("catchup="));
     }
 
     void playlistExportsApplyTheirRequestedSortOrder()

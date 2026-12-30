@@ -304,7 +304,8 @@ QJsonArray SourceRepository::getTvListByGroup(const QString &group, bool withLog
     QString sql = "SELECT ti.channel_id, ti.name, "
         + sourceUrlHostExpression("tsi") + " AS ip, "
         + sourceUrlPortExpression("tsi") + " AS port, "
-        + "tsi.type, tsi.hlg, tsi.fps, tsi.source_url, tsi.source_url_converted, tsi.catchup_enabled, tsi.fcc";
+        + "tsi.type, tsi.hlg, tsi.fps, tsi.source_url, tsi.source_url_converted, tsi.catchup_enabled, tsi.fcc, "
+          "tsi.tv_id, tsi.width, tsi.height";
     if (withLogo) sql += ", ti.logo_name";
     sql += " FROM tv_info ti "
            "JOIN tv_source_info tsi ON ti.id = tsi.tv_id "
@@ -335,9 +336,12 @@ QJsonArray SourceRepository::getTvListByGroup(const QString &group, bool withLog
         obj["type"] = query.value(4).toInt();
         obj["hlg"] = query.value(5).toInt();
         obj["fps"] = query.value(6).toInt();
+        obj["tv_id"] = query.value(11).toInt();
+        obj["width"] = query.value(12).toInt();
+        obj["height"] = query.value(13).toInt();
         
         if (withLogo) {
-            obj["logo_name"] = query.value(11).toString();
+            obj["logo_name"] = query.value(14).toString();
         }
         
         list.append(obj);

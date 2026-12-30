@@ -3,7 +3,6 @@
 #include "models/check_list_model.h"
 
 #include "core/config/appconfig.h"
-#include "core/config/bootstrap.h"
 #include "core/fcc_url.h"
 #include "core/logging/logmanager.h"
 #include "database/database_manager.h"
@@ -23,6 +22,8 @@
 #include "logic/url_builder.h"
 #include "logic/guide_manager.h"
 
+#include <QSqlError>
+#include <QSqlQuery>
 #include <QSqlQueryModel>
 #include <QSqlTableModel>
 #include <QSqlRecord>
@@ -36,7 +37,6 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
-#include <QSettings>
 #include <QTimer>
 #include <QUrl>
 #include <QVector>
@@ -156,7 +156,10 @@ void ManagerBackend::initialize(const QString &configPath, const QString &dbPath
             emit epgUpdateFinished(error);
         }
     });
-    m_guideManager->init(QFileInfo(configPath).absolutePath(), m_config->epgUrl());
+    m_startupEpgUrl = m_config->epgUrl();
+    m_guideManager->init(QFileInfo(configPath).absolutePath(), m_startupEpgUrl);
+    connect(m_guideManager, &Logic::GuideManager::guideChanged,
+            this, &ManagerBackend::epgChannelNamesChanged);
 
     //初始化业务服务
     m_channelService = new Logic::ChannelService(m_channelRepo, m_sourceRepo, m_guideManager, this);
@@ -195,6 +198,7 @@ void ManagerBackend::initialize(const QString &configPath, const QString &dbPath
     //触发配置变更信号，强制QML重新绑定
     emit configChanged();
     emit epgUrlChanged();
+    emit epgChannelNamesChanged();
     emit browseDataChanged();
     emit channelDataChanged();
 }
@@ -207,11 +211,6 @@ void ManagerBackend::setFrameImageProvider(FrameImageProvider *provider)
 void ManagerBackend::setLogoImageProvider(LogoImageProvider *provider)
 {
     m_logoImageProvider = provider;
-}
-
-void ManagerBackend::setBootstrapPath(const QString &path)
-{
-    m_bootstrapPath = path;
 }
 
 //配置属性访问器实现
@@ -256,6 +255,7 @@ void ManagerBackend::saveEpgUrl(const QString &url)
             return;
         }
         emit epgUrlChanged();
+        emit epgChannelNamesChanged();
     } else if (address.isEmpty()) {
         return;
     }
@@ -281,6 +281,8 @@ bool ManagerBackend::addLogoEnabled() const { return m_config ? m_config->addLog
 void ManagerBackend::setAddLogoEnabled(bool enabled) { if (m_config) m_config->setAddLogoEnabled(enabled); }
 bool ManagerBackend::addHdSuffix() const { return m_config ? m_config->addHdSuffix() : false; }
 void ManagerBackend::setAddHdSuffix(bool enabled) { if (m_config) m_config->setAddHdSuffix(enabled); }
+bool ManagerBackend::autoMatchCatchup() const { return m_config && m_config->autoMatchCatchup(); }
+void ManagerBackend::setAutoMatchCatchup(bool enabled) { if (m_config) m_config->setAutoMatchCatchup(enabled); }
 QStringList ManagerBackend::exportQualities() const { return m_config ? m_config->exportQualities() : QStringList(); }
 void ManagerBackend::setExportQualities(const QStringList &qualities) { if (m_config) m_config->setExportQualities(qualities); }
 QString ManagerBackend::fccUrl() const { return m_config ? m_config->fccUrl() : QString(); }
@@ -496,10 +498,21 @@ QJsonArray ManagerBackend::getChannelData()
     while (m_tableModel->canFetchMore())
         m_tableModel->fetchMore();
 
+    QHash<int, int> sourceCounts;
+    QSqlQuery query(m_tableModel->database());
+    if (query.exec("SELECT tv_id, COUNT(*) FROM tv_source_info GROUP BY tv_id")) {
+        while (query.next())
+            sourceCounts.insert(query.value(0).toInt(), query.value(1).toInt());
+    } else {
+        qWarning() << "Failed to count channel sources:" << query.lastError().text();
+    }
+
     for (int row = 0; row < m_tableModel->rowCount(); ++row) {
         QJsonObject obj;
-        obj["id"] = m_tableModel->data(m_tableModel->index(row, 0)).toInt();
+        const int id = m_tableModel->data(m_tableModel->index(row, 0)).toInt();
+        obj["id"] = id;
         obj["channelId"] = m_tableModel->data(m_tableModel->index(row, 1)).toString();
+        obj["sourceCount"] = sourceCounts.value(id, 0);
         obj["name"] = m_tableModel->data(m_tableModel->index(row, 2)).toString();
         obj["group"] = m_tableModel->data(m_tableModel->index(row, 3)).toString();
         obj["city"] = m_tableModel->data(m_tableModel->index(row, 4)).toString();
@@ -640,6 +653,7 @@ void ManagerBackend::exportM3u(const QString &filePath)
 {
     Export::ExportOptions opts;
     opts.catchup = m_config->catchupTemplate();
+    opts.autoMatchCatchup = m_config->autoMatchCatchup();
     opts.urlPrefix = m_config->httpUrl();
     opts.urlType = "udp";
     opts.fccUrl = m_config->fccUrl();
@@ -919,6 +933,15 @@ void ManagerBackend::removeCheck()
     emit checkIndexChanged();
     emit checkTotalChanged();
     refreshBrowseTable();
+    emit channelDataChanged();
+}
+
+QStringList ManagerBackend::epgChannelNames() const
+{
+    // A newly configured EPG is loaded on restart. Don't check against the old one.
+    if (!m_guideManager || epgUrl() != m_startupEpgUrl)
+        return {};
+    return m_guideManager->channelNames();
 }
 
 QString ManagerBackend::matchAllChannelsToEpg()
@@ -1116,6 +1139,7 @@ void ManagerBackend::resetConfig()
         m_config->setMergeChannels(false);
         m_config->setAddLogoEnabled(false);
         m_config->setAddHdSuffix(false);
+        m_config->setAutoMatchCatchup(false);
         m_config->setExportQualities({"8K", "4K", "HD", "SD", "HLG"});
         m_config->setFccUrl("");
         m_config->setFccEnabled(false);
@@ -1123,40 +1147,6 @@ void ManagerBackend::resetConfig()
         qInfo() << "Manager config reset to defaults";
     }
 
-    //清空引导配置，下次启动时显示配置页面
-    qInfo() << "Bootstrap path:" << m_bootstrapPath;
-    if (!m_bootstrapPath.isEmpty()) {
-        QSettings settings(m_bootstrapPath, QSettings::IniFormat);
-        settings.setValue("paths/config", "");
-        settings.setValue("paths/db", "");
-        settings.sync();
-        qInfo() << "Bootstrap config cleared";
-        
-        //验证清空结果
-        QSettings verify(m_bootstrapPath, QSettings::IniFormat);
-        qInfo() << "Verify config:" << verify.value("paths/config").toString();
-        qInfo() << "Verify db:" << verify.value("paths/db").toString();
-    }
-    emit requestReconfigure();
-}
-
-void ManagerBackend::prepareReconfigure()
-{
-    //路径切换只清除启动时使用的路径；保留当前配置文件中的用户设置。
-    qInfo() << "Preparing to reconfigure paths. Bootstrap path:" << m_bootstrapPath;
-    if (m_bootstrapPath.isEmpty()) {
-        return;
-    }
-
-    QSettings settings(m_bootstrapPath, QSettings::IniFormat);
-    settings.setValue("paths/config", "");
-    settings.setValue("paths/db", "");
-    settings.sync();
-
-    if (settings.status() != QSettings::NoError) {
-        qWarning() << "Failed to clear bootstrap paths:" << m_bootstrapPath
-                   << settings.status();
-    }
 }
 
 void ManagerBackend::resetDatabase()
@@ -1164,6 +1154,7 @@ void ManagerBackend::resetDatabase()
     m_dbManager->resetToDefault();
     refreshBrowseTable();
     refreshChannelTable();
+    emit channelDataChanged();
 }
 
 void ManagerBackend::refreshChannelTable()

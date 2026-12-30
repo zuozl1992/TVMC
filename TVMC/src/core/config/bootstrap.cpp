@@ -1,124 +1,136 @@
 #include "bootstrap.h"
-#include <QStandardPaths>
-#include <QDir>
-#include <QFile>
-#include <QSettings>
+
 #include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QSet>
+#include <QSettings>
+#include <QStandardPaths>
 
 namespace Iptv::Core {
 
-Bootstrap::Bootstrap()
+bool Profile::isAvailable() const
 {
-    QString appName = QCoreApplication::applicationName();
-    if (appName.isEmpty()) {
-        appName = "TVMC";
+    return QFileInfo(configPath).isFile() && QFileInfo(dbPath).isFile();
+}
+
+Bootstrap::Bootstrap(const QString &path) : m_path(path)
+{
+    if (!m_path.isEmpty())
+        return;
+
+    const QString appName = QCoreApplication::applicationName();
+    QString base = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    if (base.isEmpty())
+        base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (base.isEmpty())
+        base = QCoreApplication::applicationDirPath();
+    m_path = QDir(base).filePath((appName.isEmpty() ? QStringLiteral("TVMC") : appName)
+                               + QStringLiteral("_iptv_paths.ini"));
+}
+
+QString Bootstrap::absolutePath(const QString &path)
+{
+    if (path.isEmpty())
+        return {};
+    QString normalized = QDir::fromNativeSeparators(path);
+    // Older builds sometimes saved Windows file URLs with an extra leading slash.
+    if (normalized.size() >= 3 && normalized[0] == '/' && normalized[1].isLetter()
+        && normalized[2] == ':') {
+        normalized.remove(0, 1);
     }
-    
-    //引导文件存储在应用配置目录
-    QString basePath = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
-    
-    //如果AppConfigLocation为空，尝试使用AppDataLocation
-    if (basePath.isEmpty()) {
-        basePath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    return QDir::cleanPath(QFileInfo(normalized).absoluteFilePath());
+}
+
+const Profile *Bootstrap::currentProfile() const
+{
+    for (const auto &profile : m_profiles) {
+        if (profile.id == m_currentId)
+            return &profile;
     }
-    
-    //如果仍然为空，使用程序所在目录
-    if (basePath.isEmpty()) {
-        basePath = QCoreApplication::applicationDirPath();
-    }
-    
-    //确保目录存在
-    QDir dir(basePath);
-    if (!dir.exists()) {
-        dir.mkpath(".");
-    }
-    
-    m_bootstrapPath = basePath + "/" + appName + "_iptv_paths.ini";
-}
-
-QString Bootstrap::configPath() const
-{
-    return m_configPath;
-}
-
-QString Bootstrap::dbPath() const
-{
-    return m_dbPath;
-}
-
-QString Bootstrap::bootstrapPath() const
-{
-    return m_bootstrapPath;
-}
-
-void Bootstrap::setConfigPath(const QString &path)
-{
-    m_configPath = path;
-}
-
-void Bootstrap::setDbPath(const QString &path)
-{
-    m_dbPath = path;
-}
-
-bool Bootstrap::isValid() const
-{
-    if (m_configPath.isEmpty() || m_dbPath.isEmpty()) {
-        return false;
-    }
-    
-    //检查配置文件和数据库文件是否存在
-    return QFile::exists(m_configPath) && QFile::exists(m_dbPath);
+    return nullptr;
 }
 
 bool Bootstrap::load()
 {
-    if (!QFile::exists(m_bootstrapPath)) {
-        qInfo() << "Bootstrap file not found:" << m_bootstrapPath;
+    m_profiles.clear();
+    m_currentId.clear();
+    m_readFailed = false;
+    QSettings settings(m_path, QSettings::IniFormat);
+    if (settings.status() != QSettings::NoError) {
+        m_readFailed = true;
+        qWarning() << "Cannot read bootstrap:" << m_path << settings.status();
         return false;
     }
-    
-    //从引导文件读取路径配置
-    QSettings settings(m_bootstrapPath, QSettings::IniFormat);
-    m_configPath = settings.value("paths/config").toString();
-    m_dbPath = settings.value("paths/db").toString();
-    
-    //修复Windows路径问题：移除开头的多余的斜杠
-    //例如：/D:/path -> D:/path
-    if (m_configPath.length() >= 2 && m_configPath[0] == '/' && m_configPath[1].isLetter() && m_configPath[2] == ':') {
-        m_configPath = m_configPath.mid(1);
-    }
-    if (m_dbPath.length() >= 2 && m_dbPath[0] == '/' && m_dbPath[1].isLetter() && m_dbPath[2] == ':') {
-        m_dbPath = m_dbPath.mid(1);
-    }
-    
-    qInfo() << "Bootstrap loaded from:" << m_bootstrapPath;
-    qInfo() << "Config path:" << m_configPath;
-    qInfo() << "DB path:" << m_dbPath;
-    
-    return isValid();
-}
 
-bool Bootstrap::save() const
-{
-    QDir dir = QFileInfo(m_bootstrapPath).absolutePath();
-    if (!dir.exists()) {
-        if (!dir.mkpath(".")) {
-            qWarning() << "Failed to create bootstrap directory:" << dir.absolutePath();
+    if (settings.contains("profiles/version")) {
+        if (settings.value("profiles/version").toInt() != 1) {
+            m_readFailed = true;
+            qWarning() << "Unsupported bootstrap format:" << m_path;
             return false;
         }
+        m_currentId = settings.value("profiles/currentId").toString();
+        const int count = settings.beginReadArray("profiles/items");
+        QSet<QString> ids;
+        for (int i = 0; i < count; ++i) {
+            settings.setArrayIndex(i);
+            Profile profile{settings.value("id").toString(), settings.value("name").toString(),
+                            absolutePath(settings.value("config").toString()),
+                            absolutePath(settings.value("db").toString())};
+            if (profile.id.isEmpty() || ids.contains(profile.id)) {
+                m_readFailed = true;
+                qWarning() << "Invalid profile ID in bootstrap:" << m_path;
+                return false;
+            }
+            ids.insert(profile.id);
+            m_profiles.append(profile);
+        }
+        settings.endArray();
+    } else {
+        const auto config = absolutePath(settings.value("paths/config").toString());
+        const auto db = absolutePath(settings.value("paths/db").toString());
+        if (!config.isEmpty() || !db.isEmpty()) {
+            m_currentId = QStringLiteral("default");
+            m_profiles.append({m_currentId, {}, config, db});
+            if (!save(m_profiles, m_currentId))
+                qWarning() << "Could not persist legacy profile migration:" << m_path;
+        }
     }
-    
-    //保存路径配置到引导文件
-    QSettings settings(m_bootstrapPath, QSettings::IniFormat);
-    settings.setValue("paths/config", m_configPath);
-    settings.setValue("paths/db", m_dbPath);
+    const auto *profile = currentProfile();
+    return profile && profile->isAvailable();
+}
+
+bool Bootstrap::save(const QList<Profile> &profiles, const QString &currentId)
+{
+    if (m_readFailed || !QDir().mkpath(QFileInfo(m_path).absolutePath()))
+        return false;
+
+    QSettings settings(m_path, QSettings::IniFormat);
+    if (settings.status() != QSettings::NoError)
+        return false;
+    settings.remove("profiles/items");
+    settings.setValue("profiles/version", 1);
+    settings.setValue("profiles/currentId", currentId);
+    settings.beginWriteArray("profiles/items", profiles.size());
+    for (qsizetype i = 0; i < profiles.size(); ++i) {
+        settings.setArrayIndex(i);
+        const auto &profile = profiles[i];
+        settings.setValue("id", profile.id);
+        settings.setValue("name", profile.name);
+        settings.setValue("config", profile.configPath);
+        settings.setValue("db", profile.dbPath);
+    }
+    settings.endArray();
+    settings.remove("paths/config");
+    settings.remove("paths/db");
     settings.sync();
-    
-    qInfo() << "Bootstrap saved to:" << m_bootstrapPath;
-    qInfo() << "Config path:" << m_configPath;
-    qInfo() << "DB path:" << m_dbPath;
-    
+    if (settings.status() != QSettings::NoError) {
+        qWarning() << "Cannot save bootstrap:" << m_path << settings.status();
+        return false;
+    }
+
+    m_profiles = profiles;
+    m_currentId = currentId;
     return true;
 }
 

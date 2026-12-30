@@ -88,7 +88,27 @@ private slots:
         m_temp = std::make_unique<QTemporaryDir>();
         QVERIFY(m_temp->isValid());
         const QString config = m_temp->filePath("config.ini");
+        const QString db = m_temp->filePath("test.db");
+        for (const auto &path : {config, db}) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::NewOnly));
+        }
+        {
+            QSettings legacy(m_temp->filePath("bootstrap.ini"), QSettings::IniFormat);
+            legacy.setValue("paths/config", config);
+            legacy.setValue("paths/db", db);
+            legacy.sync();
+        }
+        m_setup = std::make_unique<Iptv::Ui::SetupHelper>(m_temp->filePath("bootstrap.ini"));
         Iptv::Core::AppConfig::instance()->init(config);
+        const auto test = QByteArrayView(QTest::currentTestFunction());
+        if (test == "channelEditChecks" && QByteArrayView(QTest::currentDataTag()) == "with-epg") {
+            QFile epg(m_temp->filePath("epg_guide.xml"));
+            QVERIFY(epg.open(QIODevice::WriteOnly));
+            QVERIFY(epg.write(R"(<tv><channel id="77"><display-name>Known</display-name></channel>
+                <channel id="9"><display-name>Other</display-name></channel></tv>)") > 0);
+            QVERIFY(Iptv::Core::AppConfig::instance()->setEpgUrl("https://epg.example/guide.xml"));
+        }
         if (qstrcmp(QTest::currentTestFunction(), "englishInterface") == 0
             || qstrcmp(QTest::currentDataTag(), "english") == 0) {
             m_englishTranslator = std::make_unique<QTranslator>();
@@ -101,9 +121,11 @@ private slots:
         }
         m_backend = std::make_unique<Iptv::Ui::ManagerBackend>();
         m_scanner = std::make_unique<Iptv::Ui::ScannerBackend>();
-        const auto test = QByteArrayView(QTest::currentTestFunction());
         const bool onlineFixture = test != "localChannelPlayback" && test != "playbackChannelGroups"
-            && test != "playbackDisablesFcc";
+            && test != "playbackDisablesFcc" && test != "profileManagement"
+            && test != "profileRecovery" && test != "repairPreservesProfileRegistry"
+            && test != "setupFileSelectionsUseDecodedPaths" && test != "englishInterface"
+            && test != "channelEditChecks";
         m_updateFixture = std::make_unique<UpdateFixture>(onlineFixture);
         if (onlineFixture) QVERIFY(m_updateFixture->server.isListening());
         m_updater = std::make_unique<Iptv::Network::UpdateService>(
@@ -127,6 +149,7 @@ private slots:
         });
         auto *context = m_engine->rootContext();
         context->setContextProperty("backend", m_backend.get());
+        context->setContextProperty("setupHelper", m_setup.get());
         context->setContextProperty("scannerBackend", m_scanner.get());
         context->setContextProperty("updateService", m_updater.get());
         context->setContextProperty("languageManager", m_language.get());
@@ -155,6 +178,7 @@ private slots:
         m_updater.reset();
         m_updateFixture.reset();
         m_backend.reset();
+        m_setup.reset();
         m_temp.reset();
         m_englishTranslator.reset();
     }
@@ -623,11 +647,85 @@ private slots:
         setupEngine.load(QUrl(QStringLiteral("qrc:/qml/dialogs/DbSetupDialog.qml")));
         QVERIFY(!setupEngine.rootObjects().isEmpty());
         QObject *setupRoot = setupEngine.rootObjects().first();
-        QCOMPARE(setupRoot->property("title").toString(), QStringLiteral("IPTVManager - Database Setup"));
+        QCOMPARE(setupRoot->property("title").toString(), QStringLiteral("TVMC - Profile Manager"));
         QObject *dbDialog = qmlObject(setupRoot, "selectDbDialog");
         QVERIFY(dbDialog);
         QCOMPARE(dbDialog->property("nameFilters").toStringList(),
                  QStringList({QStringLiteral("SQLite Databases (*.db)")}));
+    }
+
+    void channelEditChecks_data()
+    {
+        QTest::addColumn<bool>("withEpg");
+        QTest::newRow("with-epg") << true;
+        QTest::newRow("without-epg") << false;
+    }
+
+    void channelEditChecks()
+    {
+        QFETCH(bool, withEpg);
+        QSqlQuery query(m_backend->channelModel()->database());
+        QVERIFY(query.exec("INSERT INTO tv_info (id, channel_id, name) VALUES "
+                           "(1, 9, 'Known'), (2, 9, 'Missing'), (3, 0, 'Other'), (4, 0, 'Zero')"));
+        QVERIFY(query.exec("INSERT INTO tv_source_info (tv_id, source_url, last_check_date) VALUES "
+                           "(1, 'udp://239.1.1.1:8000', CURRENT_TIMESTAMP), "
+                           "(1, 'udp://239.1.1.2:8000', CURRENT_TIMESTAMP), "
+                           "(2, 'udp://239.1.1.3:8000', CURRENT_TIMESTAMP)"));
+        QVERIFY(m_backend->channelModel()->select());
+        QHash<int, int> sourceCounts;
+        for (const auto &entry : m_backend->getChannelData()) {
+            const auto channel = entry.toObject();
+            sourceCounts.insert(channel.value("id").toInt(), channel.value("sourceCount").toInt(-1));
+        }
+        QCOMPARE(sourceCounts.value(1, -1), 2);
+        QCOMPARE(sourceCounts.value(2, -1), 1);
+        QCOMPARE(sourceCounts.value(3, -1), 0);
+        auto *edit = qmlObject(m_root, "editTab");
+        QVERIFY(edit);
+        QVERIFY(edit->setProperty("pageSize", 1));
+        QVERIFY(QMetaObject::invokeMethod(edit, "refreshData"));
+        QCOMPARE(edit->property("totalPages").toInt(), 4);
+        auto *list = qmlObject(edit, "listView");
+        auto *duplicate = qmlObject(edit, "duplicateIdSwitch");
+        auto *epg = qmlObject(edit, "epgNameSwitch");
+        QVERIFY(list && duplicate && epg);
+        QVERIFY(!duplicate->property("checked").toBool() && !epg->property("checked").toBool());
+        const auto warning = edit->property("warningColor").value<QColor>();
+        const auto fieldColor = [this, list](const char *field) {
+            QQmlExpression first(qmlContext(list), list, "itemAtIndex(0)");
+            auto *row = first.evaluate().value<QObject *>();
+            auto *item = row ? row->findChild<QObject *>(field) : nullptr;
+            return item ? item->property("color").value<QColor>() : QColor();
+        };
+        const auto idColor = [&] { return fieldColor("channelIdField"); };
+        const auto nameColor = [&] { return fieldColor("channelNameField"); };
+
+        // A search only shows Missing; its duplicate is on a different page of the full list.
+        QVERIFY(edit->setProperty("searchText", "missing"));
+        QTRY_COMPARE(edit->property("totalRecords").toInt(), 1);
+        QTRY_VERIFY(idColor().isValid() && nameColor().isValid());
+        QVERIFY(idColor() != warning && nameColor() != warning);
+        QVERIFY(duplicate->setProperty("checked", true));
+        QTRY_COMPARE(idColor(), warning);
+        QVERIFY(nameColor() != warning);
+        QVERIFY(epg->setProperty("checked", true));
+        QTRY_VERIFY(nameColor().isValid() && (nameColor() == warning) == withEpg);
+        QVERIFY(duplicate->setProperty("checked", false));
+        QTRY_VERIFY(idColor().isValid() && idColor() != warning);
+        QCOMPARE(nameColor() == warning, withEpg);
+
+        // A matching name stays normal even when the stored ID differs from the EPG's ID.
+        QVERIFY(edit->setProperty("searchText", "known"));
+        QVERIFY(duplicate->setProperty("checked", true));
+        QTRY_COMPARE(idColor(), warning);
+        QTRY_VERIFY(nameColor().isValid() && nameColor() != warning);
+        QVERIFY(m_backend->updateChannel(2, "channelId", "10"));
+        QTRY_VERIFY(idColor().isValid() && idColor() != warning);
+
+        QVERIFY(edit->setProperty("searchText", "zero"));
+        QTRY_VERIFY(idColor().isValid() && idColor() != warning);
+        QTRY_VERIFY(nameColor().isValid() && (nameColor() == warning) == withEpg);
+        QVERIFY2(bindingLoops().isEmpty(), qPrintable(bindingLoops().join('\n')));
     }
 
     void channelGroupEditing_data()
@@ -1483,6 +1581,135 @@ private slots:
         }
     }
 
+    void profileManagement()
+    {
+        auto *dialog = qmlObject(m_root, "reconfigDialog");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        auto *page = dialog->findChild<QObject *>("profileManager");
+        QVERIFY(page);
+        QTRY_COMPARE(page->property("selectedId").toString(), m_setup->runningId());
+        QCOMPARE(m_setup->runningId(), QStringLiteral("default"));
+        {
+            QSettings bootstrap(m_temp->filePath("bootstrap.ini"), QSettings::IniFormat);
+            QCOMPARE(bootstrap.value("profiles/currentId").toString(), m_setup->runningId());
+            QVERIFY(!bootstrap.contains("paths/config"));
+        }
+
+        const auto config = m_temp->filePath(QStringLiteral("配置二/设置.ini"));
+        const auto db = m_temp->filePath(QStringLiteral("配置二/频道.db"));
+        QVERIFY(!m_setup->saveProfile({}, "Missing", config, db, false, false).isEmpty());
+        QVERIFY(!QFile::exists(config));
+        QVERIFY(m_setup->saveProfile({}, "Profile 2", config, db, true, true).isEmpty());
+        QVERIFY(QFile::exists(config));
+        QVERIFY(QFile::exists(db));
+        const auto secondId = m_setup->profiles().last().toMap().value("id").toString();
+        QVERIFY(!secondId.isEmpty() && secondId != m_setup->runningId());
+        QVERIFY(m_setup->saveProfile(secondId, "Renamed", config, db, false, false).isEmpty());
+        QCOMPARE(m_setup->profiles().last().toMap().value("id").toString(), secondId);
+        QVERIFY(!m_setup->saveProfile({}, "Same config directory", m_temp->filePath("other.ini"),
+                                      m_temp->filePath("other.db"), true, true).isEmpty());
+        QVERIFY(!m_setup->saveProfile({}, "Same db", m_temp->filePath("third/config.ini"),
+                                      db, true, false).isEmpty());
+        QVERIFY(!m_setup->removeProfile(m_setup->runningId()).isEmpty());
+
+        QSignalSpy restart(m_setup.get(), &Iptv::Ui::SetupHelper::restartRequested);
+        QVERIFY(page->setProperty("selectedId", secondId));
+        auto *activate = qmlObject(page, "activateProfileButton");
+        QVERIFY(activate);
+        QTRY_VERIFY(activate->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(activate, "clicked"));
+        QCOMPARE(restart.count(), 1);
+        Iptv::Ui::SetupHelper reopened(m_temp->filePath("bootstrap.ini"));
+        QCOMPARE(reopened.runningId(), secondId);
+        const auto *current = reopened.bootstrap().currentProfile();
+        QCOMPARE(current->configPath, config);
+        QCOMPARE(current->dbPath, db);
+        QSignalSpy editRestart(&reopened, &Iptv::Ui::SetupHelper::restartRequested);
+        QVERIFY(reopened.saveProfile(secondId, "Name only", config, db, false, false).isEmpty());
+        QCOMPARE(editRestart.count(), 0);
+        const auto newDb = m_temp->filePath(QStringLiteral("配置二/新频道.db"));
+        QVERIFY(reopened.pathsRequireRestart(secondId, config, newDb));
+        QVERIFY(reopened.saveProfile(secondId, "Name only", config, newDb, false, true).isEmpty());
+        QCOMPARE(editRestart.count(), 1);
+        Iptv::Ui::SetupHelper edited(m_temp->filePath("bootstrap.ini"));
+        QCOMPARE(edited.runningId(), secondId);
+        QCOMPARE(edited.bootstrap().currentProfile()->dbPath, newDb);
+        QVERIFY(edited.removeProfile(QStringLiteral("default")).isEmpty());
+        QVERIFY(QFile::exists(m_temp->filePath("config.ini")));
+        QVERIFY(QFile::exists(m_temp->filePath("test.db")));
+        QVERIFY2(bindingLoops().isEmpty(), qPrintable(bindingLoops().join('\n')));
+    }
+
+    void profileRecovery()
+    {
+        const auto bootstrapPath = m_temp->filePath("recovery.ini");
+        const auto validConfig = m_temp->filePath("config.ini");
+        const auto validDb = m_temp->filePath("test.db");
+        {
+            QSettings legacy(bootstrapPath, QSettings::IniFormat);
+            legacy.setValue("paths/config", m_temp->filePath("gone/config.ini"));
+            legacy.setValue("paths/db", validDb);
+        }
+        Iptv::Ui::SetupHelper recovery(bootstrapPath);
+        QCOMPARE(recovery.currentId(), QStringLiteral("default"));
+        QVERIFY(recovery.runningId().isEmpty());
+        QVERIFY(!recovery.profiles().first().toMap().value("available").toBool());
+        QVERIFY(!recovery.activateProfile(recovery.currentId()).isEmpty());
+        QVERIFY(recovery.saveProfile(recovery.currentId(), "Recovered", validConfig,
+                                     validDb, false, false).isEmpty());
+
+        QSignalSpy restart(&recovery, &Iptv::Ui::SetupHelper::restartRequested);
+        QVERIFY(recovery.activateProfile(recovery.currentId()).isEmpty());
+        QCOMPARE(restart.count(), 1);
+
+        const auto blocker = m_temp->filePath("not-a-directory");
+        Iptv::Ui::SetupHelper unwritable(blocker + "/startup.ini");
+        QFile blockingFile(blocker);
+        QVERIFY(blockingFile.open(QIODevice::NewOnly));
+        blockingFile.close();
+        const auto createdConfig = m_temp->filePath("not-saved/settings.ini");
+        const auto createdDb = m_temp->filePath("not-saved/channels.db");
+        QVERIFY(!unwritable.saveProfile({}, "Will fail", createdConfig, createdDb, true, true).isEmpty());
+        QVERIFY(unwritable.profiles().isEmpty());
+        QVERIFY(!QFile::exists(createdConfig));
+        QVERIFY(!QFile::exists(createdDb));
+    }
+
+    void repairPreservesProfileRegistry()
+    {
+        const auto otherConfig = m_temp->filePath("other/config.ini");
+        const auto otherDb = m_temp->filePath("other/channels.db");
+        QVERIFY(m_setup->saveProfile({}, "Other", otherConfig, otherDb, true, true).isEmpty());
+        {
+            QSettings other(otherConfig, QSettings::IniFormat);
+            other.setValue("test/keep", "settings");
+        }
+        {
+            QFile db(otherDb);
+            QVERIFY(db.open(QIODevice::WriteOnly));
+            QCOMPARE(db.write("unchanged"), 9);
+        }
+        m_backend->setHttpUrl("http://127.0.0.1:1234");
+        QSqlQuery query;
+        QVERIFY(query.exec("INSERT INTO tv_info (name) VALUES ('Profile repair test')"));
+        auto *dialog = qmlObject(m_root, "resetDbDialog");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accepted"));
+        QVERIFY(m_backend->httpUrl() != QStringLiteral("http://127.0.0.1:1234"));
+        QVERIFY(query.exec("SELECT count(*) FROM tv_info WHERE name = 'Profile repair test'"));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toInt(), 0);
+        Iptv::Ui::SetupHelper reopened(m_temp->filePath("bootstrap.ini"));
+        QCOMPARE(reopened.runningId(), m_setup->runningId());
+        QCOMPARE(reopened.profiles(), m_setup->profiles());
+        QCOMPARE(QSettings(otherConfig, QSettings::IniFormat).value("test/keep").toString(),
+                 QStringLiteral("settings"));
+        QFile db(otherDb);
+        QVERIFY(db.open(QIODevice::ReadOnly));
+        QCOMPARE(db.readAll(), QByteArray("unchanged"));
+    }
+
     void fileUrlConversion_data()
     {
         QTest::addColumn<QUrl>("url");
@@ -1641,6 +1868,7 @@ private:
     QUrl m_openedReleasePage;
     std::unique_ptr<QTranslator> m_englishTranslator;
     std::unique_ptr<QTemporaryDir> m_temp;
+    std::unique_ptr<Iptv::Ui::SetupHelper> m_setup;
     std::unique_ptr<Iptv::Ui::ManagerBackend> m_backend;
     std::unique_ptr<Iptv::Ui::ScannerBackend> m_scanner;
     std::unique_ptr<Iptv::Ui::LanguageManager> m_language;

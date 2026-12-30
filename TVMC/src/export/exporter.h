@@ -23,6 +23,7 @@ struct ExportOptions {
     QString logoBaseUrl;        ///< 台标图片基础URL
     QStringList groups;         ///< 选中的频道分组列表
     Core::CatchupTemplate catchup;
+    bool autoMatchCatchup = false;
 };
 
 /** @brief 普通源保留完整地址，组播源使用代理配置生成播放地址。 */

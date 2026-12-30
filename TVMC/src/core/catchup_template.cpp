@@ -69,7 +69,13 @@ QString CatchupTemplate::renderQuery(const QDateTime &start, const QDateTime &en
         const auto placeholder = placeholders.next();
         rendered += query.sliced(position, placeholder.capturedStart() - position);
         const QDateTime &time = placeholder.capturedView(1) == u"b" ? start : end;
-        rendered += QString::fromLatin1(QUrl::toPercentEncoding(time.toString(placeholder.captured(2))));
+        QString format = placeholder.captured(2);
+        // APTV uses a trailing :utc modifier instead of a Qt date format token.
+        const bool utc = format.endsWith(QStringLiteral(":utc"));
+        if (utc)
+            format.chop(4);
+        const QString timestamp = (utc ? time.toUTC() : time).toString(format);
+        rendered += QString::fromLatin1(QUrl::toPercentEncoding(timestamp));
         position = placeholder.capturedEnd();
     }
     return rendered + query.sliced(position);

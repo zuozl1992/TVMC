@@ -25,6 +25,7 @@ constexpr const char* TV_GROUP_SELECT = "set/tv_group_select";
 constexpr const char* TV_MERGE = "set/tv_merge";
 constexpr const char* OUT_ADD_LOGO = "set/out_add_logo";
 constexpr const char* OUT_ADD_HD = "set/out_add_hd";
+constexpr const char* OUT_AUTO_MATCH_CATCHUP = "set/out_auto_match_catchup";
 constexpr const char* OUT_QUALITIES = "set/out_qualities";
 constexpr const char* OUT_MAX_RES = "set/out_max_res";      ///< 兼容旧版导出设置
 

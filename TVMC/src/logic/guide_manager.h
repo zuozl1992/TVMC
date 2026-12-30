@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QHash>
 #include <QUrl>
 
@@ -35,12 +36,14 @@ public:
      *  @param name 频道名称
      *  @return 频道ID，未找到返回-1 */
     int findChannelId(const QString &name) const;
+    QStringList channelNames() const { return m_channelIdMap.keys(); }
 
     /** @brief 是否已加载指南数据 */
     bool isLoaded() const;
     bool isDownloading() const;
 
 signals:
+    void guideChanged();
     void downloadingChanged();
     void downloadFinished(const QString &error);
 

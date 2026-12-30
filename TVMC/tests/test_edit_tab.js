@@ -28,7 +28,7 @@ const channelData = [
 ];
 let currentPage = 0;
 const pageSize = 50;
-let sortColumn = 1;
+let sortColumn = 2;
 let sortAscending = true;
 const updates = [];
 const backend = {

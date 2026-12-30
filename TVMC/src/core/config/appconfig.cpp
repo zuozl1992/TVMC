@@ -187,6 +187,18 @@ void AppConfig::setAddHdSuffix(bool enabled)
     emit configChanged();
 }
 
+bool AppConfig::autoMatchCatchup() const
+{
+    return value(ConfigKeys::OUT_AUTO_MATCH_CATCHUP, false).toBool();
+}
+
+void AppConfig::setAutoMatchCatchup(bool enabled)
+{
+    if (enabled == autoMatchCatchup()) return;
+    setValue(ConfigKeys::OUT_AUTO_MATCH_CATCHUP, enabled);
+    emit configChanged();
+}
+
 QStringList AppConfig::exportQualities() const
 {
     if (m_settings && m_settings->contains(ConfigKeys::OUT_QUALITIES)) {

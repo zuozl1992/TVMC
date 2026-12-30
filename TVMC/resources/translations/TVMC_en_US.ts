@@ -48,16 +48,8 @@
         <translation>Confirm exit?</translation>
     </message>
     <message>
-        <source>确定要重新配置路径吗？需要重启应用。</source>
-        <translation>Reconfigure paths? App restart required.</translation>
-    </message>
-    <message>
         <source>确认</source>
         <translation>Confirm</translation>
-    </message>
-    <message>
-        <source>确定恢复出厂设置？这将删除所有数据并重置配置！</source>
-        <translation>Reset to factory settings? All data and settings will be deleted!</translation>
     </message>
     <message>
         <source>修复成功，程序即将退出请重新运行。</source>
@@ -219,6 +211,14 @@
         <source>数据库文件路径</source>
         <translation>Database file</translation>
     </message>
+    <message>
+        <source>配置管理</source>
+        <translation>Profile Manager</translation>
+    </message>
+    <message>
+        <source>确定修复当前配置？这将清空当前数据库并重置当前设置，其他配置不受影响。</source>
+        <translation>Reset the active profile? Its database will be cleared and its settings reset. Other profiles are kept.</translation>
+    </message>
 </context>
 <context>
     <name>BrowseTab</name>
@@ -314,6 +314,10 @@
 <context>
     <name>EditTab</name>
     <message>
+        <source>源数量</source>
+        <translation>Sources</translation>
+    </message>
+    <message>
         <source>匹配EPG</source>
         <translation>Match EPG</translation>
     </message>
@@ -372,6 +376,34 @@
     <message>
         <source>没有符合条件的记录</source>
         <translation>No matching records</translation>
+    </message>
+    <message>
+        <source>检查重复ID</source>
+        <translation>Check Duplicate IDs</translation>
+    </message>
+    <message>
+        <source>将所有重复的频道 ID 标红，包括其他页上的记录。</source>
+        <translation>Highlight duplicate IDs across all pages.</translation>
+    </message>
+    <message>
+        <source>检查EPG名称</source>
+        <translation>Check EPG Names</translation>
+    </message>
+    <message>
+        <source>将无法在 EPG 中匹配的频道名称标红。</source>
+        <translation>Highlight channel names that do not match the EPG.</translation>
+    </message>
+    <message>
+        <source>EPG 尚未加载，请检查 EPG 配置或等待下载完成。</source>
+        <translation>EPG is not loaded yet. Check its settings or wait for the download to finish.</translation>
+    </message>
+    <message>
+        <source>重复 ID：%1 组，涉及 %2 个频道。</source>
+        <translation>Duplicate IDs: %1 groups, affecting %2 channels.</translation>
+    </message>
+    <message>
+        <source>EPG 名称未匹配：%1 个频道。</source>
+        <translation>Channels with no matching EPG name: %1.</translation>
     </message>
 </context>
 <context>
@@ -678,6 +710,10 @@
     <message>
         <source>导出清晰度</source>
         <translation>Export Quality</translation>
+    </message>
+    <message>
+        <source>自动匹配回看</source>
+        <translation>Auto-match Catch-up</translation>
     </message>
     <message>
         <source>导出M3U</source>
@@ -1086,68 +1122,8 @@
 <context>
     <name>DbSetupDialog</name>
     <message>
-        <source>IPTVManager - 数据库设置</source>
-        <translation>IPTVManager - Database Setup</translation>
-    </message>
-    <message>
-        <source>首次运行，请配置文件路径：</source>
-        <translation>First run: configure the file paths:</translation>
-    </message>
-    <message>
-        <source>配置文件:</source>
-        <translation>Config file:</translation>
-    </message>
-    <message>
-        <source>选择或创建配置文件(.ini)</source>
-        <translation>Select or create a config file (.ini)</translation>
-    </message>
-    <message>
-        <source>选择</source>
-        <translation>Select</translation>
-    </message>
-    <message>
-        <source>新建</source>
-        <translation>New</translation>
-    </message>
-    <message>
-        <source>数据库文件:</source>
-        <translation>Database:</translation>
-    </message>
-    <message>
-        <source>选择或创建数据库文件(.db)</source>
-        <translation>Select or create a database file (.db)</translation>
-    </message>
-    <message>
-        <source>点击确定后应用将退出，请重新启动以加载配置。</source>
-        <translation>Click OK to exit, then restart the app to load the settings.</translation>
-    </message>
-    <message>
-        <source>确定</source>
-        <translation>OK</translation>
-    </message>
-    <message>
-        <source>选择配置文件</source>
-        <translation>Select Config File</translation>
-    </message>
-    <message>
-        <source>INI文件(*.ini)</source>
-        <translation>INI Files (*.ini)</translation>
-    </message>
-    <message>
-        <source>创建配置文件</source>
-        <translation>Create Config File</translation>
-    </message>
-    <message>
-        <source>选择数据库文件</source>
-        <translation>Select Database File</translation>
-    </message>
-    <message>
-        <source>SQLite数据库(*.db)</source>
-        <translation>SQLite Databases (*.db)</translation>
-    </message>
-    <message>
-        <source>创建数据库文件</source>
-        <translation>Create Database File</translation>
+        <source>TVMC - 配置管理</source>
+        <translation>TVMC - Profile Manager</translation>
     </message>
 </context>
 <context>
@@ -1161,10 +1137,11 @@
 ========================
 
 【本版更新】
-- 频道源可单独填写 FCC 地址。开启「启用统一FCC」后，代理转换的源改用统一地址；地址留空时不添加 FCC。
-- 新增「频道源播放」，使用 FFmpeg 播放直播。双击「频道源浏览」中的任意一行，也可直接播放该频道源。
-- 播放列表按频道分组，默认收起各频道下的源。底部显示频道名称、分辨率、帧率、HLG 状态和台标。
-- 改进音画调度、音频输出中断后的恢复，以及部分 HEVC 源的兼容性。播放页固定不使用 FCC。
+- 支持登记多套配置。每套使用独立的配置文件、数据库和 EPG 缓存，启用后重启切换。
+- 频道编辑新增「源数量」列，以及重复 ID 和 EPG 名称检查。开启检查后会标红问题项，并提示涉及的频道数量。
+- 统一「说明」「配置路径」「关于」对话框的样式和宽度，高度随内容调整。
+- M3U 导出新增「自动匹配回看」。开启后，无回看的源可借用同一频道、同一分辨率的回看地址，优先选择 HLG 状态一致的源；直播地址保持不变。
+- 回看模板支持 APTV 的 :utc 时间格式。需要 UTC 的接口可用这个后缀避免回看时间偏移。
 
 【频道源播放】
 - 鼠标移到左侧显示播放列表，点击频道播放首选源；展开频道可选择其他源。
@@ -1193,22 +1170,25 @@
 
 【软件配置】
 - 服务器配置可填写单播、台标、FCC、EPG 地址，以及回看模板和路径替换。
+- 江苏电信 CCTV1 等使用 UTC 的回看接口，可在开始和结束时间的格式末尾加 :utc。修改模板后重新导出 M3U，并在 APTV 中刷新播放列表。
+  示例：?Playtype=1&amp;Playseek=${(b)yyyyMMddHHmmss:utc}-${(e)yyyyMMddHHmmss:utc}
 - 使用组播地址模板和端口生成扫描文件。多个端口可用 # 分隔。
 - 支持导入 MC、M3U 和 TXT。M3U 可用 group-title 指定分组；TXT 用「分组名,#genre#」声明分组，后续每行填写「频道名,地址」。
 - 可按分组和清晰度导出 M3U、TXT，也可导出 XLSX、CSV 和日志。
 
 【底部工具栏】
-- 「说明」显示本页；「配置路径」重新选择配置文件和数据库。
-- 「修复」恢复出厂设置，会删除数据并重置配置。
+- 「说明」显示本页；「配置路径」用于添加、编辑、移除和切换配置。
+- 「修复」只清空当前数据库并重置当前设置，保留其他配置。
 - 「关于」显示软件版本和当前文件路径，可检查并下载更新。</source>
         <translation>TVMC v%1 User Guide
 ========================
 
-[What's New]
-- Set an FCC address for an individual source. When shared FCC is enabled, sources that use proxy conversion use the shared address. Leave it blank to omit FCC.
-- The new Channel Playback tab uses FFmpeg to play live streams. You can also double-click any row in Channel Browse to play that source directly.
-- The playlist groups sources by channel and keeps each group collapsed by default. The bottom panel shows the channel name, resolution, frame rate, HLG status, and logo.
-- This version improves audio and video scheduling, recovery after audio output interruptions, and compatibility with some HEVC streams. The playback tab always disables FCC.
+[What&apos;s New]
+- Register multiple profiles, each with its own settings file, database, and EPG cache. Restart to switch profiles.
+- Channel Edit now shows the number of sources per channel. The duplicate ID and EPG name checks highlight issues in red and report how many channels are affected.
+- The Help, Reconfigure, and About dialogs share the same style and width, with heights that fit their content.
+- M3U export adds Auto-match Catch-up. If enabled, a source without catch-up can use a catch-up URL from the same channel and resolution. Sources with the same HLG status are preferred, and live URLs stay unchanged.
+- Catch-up templates support the APTV :utc suffix for servers that expect UTC.
 
 [Channel Playback]
 - Move the pointer to the left edge to show the playlist. Click a channel to play its first source, or expand the channel to select another source.
@@ -1237,13 +1217,15 @@
 
 [Settings]
 - Configure the unicast server, logo server, FCC server, EPG URL, catch-up template, and path replacement under Server Settings.
+- For sources that expect UTC, such as Jiangsu Telecom CCTV1, add :utc to both time formats. Export the M3U again and refresh the playlist in APTV.
+  Example: ?Playtype=1&amp;Playseek=${(b)yyyyMMddHHmmss:utc}-${(e)yyyyMMddHHmmss:utc}
 - Generate a scan file from a multicast address template and a port list. Separate multiple ports with #.
 - Import MC, M3U, or TXT files. M3U can specify groups with group-title. In TXT, start a group with GroupName,#genre# and list each channel as ChannelName,URL.
 - Export M3U and TXT playlists by group and video quality. You can also export XLSX, CSV, and logs.
 
 [Bottom Toolbar]
-- Help opens this guide. Reconfigure lets you select the configuration and database files again.
-- Reset restores factory settings, deleting data and resetting the configuration.
+- Help opens this guide. Reconfigure lets you add, edit, remove, and switch profiles.
+- Reset clears the current database and resets the current settings. Other profiles are kept.
 - About shows the software version and active file paths, and lets you check for and download updates.</translation>
     </message>
 </context>
@@ -1544,6 +1526,188 @@
     <message>
         <source>收起频道源</source>
         <translation>Collapse channel sources</translation>
+    </message>
+</context>
+<context>
+    <name>Iptv::Ui::SetupHelper</name>
+    <message>
+        <source>默认配置</source>
+        <translation>Default profile</translation>
+    </message>
+    <message>
+        <source>无法读取配置清单，请检查引导文件。</source>
+        <translation>Could not read the profile list. Check the startup settings file.</translation>
+    </message>
+    <message>
+        <source>请输入配置名称。</source>
+        <translation>Enter a profile name.</translation>
+    </message>
+    <message>
+        <source>请选择配置文件和数据库文件。</source>
+        <translation>Choose a settings file and a database file.</translation>
+    </message>
+    <message>
+        <source>配置文件、数据库文件和引导文件必须是不同的文件。</source>
+        <translation>Choose separate files for settings, the database, and the startup settings.</translation>
+    </message>
+    <message>
+        <source>不同配置的配置文件必须放在不同文件夹，以免共用 EPG 缓存。</source>
+        <translation>Keep profile settings files in separate folders so each profile has its own EPG cache.</translation>
+    </message>
+    <message>
+        <source>所选文件已被另一套配置使用。</source>
+        <translation>Another profile already uses one of the selected files.</translation>
+    </message>
+    <message>
+        <source>找不到所选配置。</source>
+        <translation>The selected profile could not be found.</translation>
+    </message>
+    <message>
+        <source>文件已存在，请改用“选择”：%1</source>
+        <translation>This file already exists. Use Choose instead: %1</translation>
+    </message>
+    <message>
+        <source>找不到文件，请重新选择：%1</source>
+        <translation>File not found. Choose another file: %1</translation>
+    </message>
+    <message>
+        <source>无法新建文件：%1</source>
+        <translation>Could not create the file: %1</translation>
+    </message>
+    <message>
+        <source>无法保存配置清单，请检查引导文件是否可写。</source>
+        <translation>Could not save the profile list. Check whether the startup settings file is writable.</translation>
+    </message>
+    <message>
+        <source>请先切换到另一套配置，再移除当前配置。</source>
+        <translation>Switch to another profile before removing the active one.</translation>
+    </message>
+    <message>
+        <source>配置文件或数据库文件不存在，请先修正路径。</source>
+        <translation>The settings file or database is missing. Update the paths first.</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileManager</name>
+    <message>
+        <source>无法读取配置清单，请检查引导文件。</source>
+        <translation>Could not read the profile list. Check the startup settings file.</translation>
+    </message>
+    <message>
+        <source>每套配置使用各自的配置文件和数据库。启用另一套配置后，软件将重启。</source>
+        <translation>Each profile uses its own settings file and database. TVMC restarts when you activate another profile.</translation>
+    </message>
+    <message>
+        <source>请添加一套配置，或修正已有配置的路径，再启用并重启。</source>
+        <translation>Add a profile or update an existing profile’s paths, then activate it and restart.</translation>
+    </message>
+    <message>
+        <source>%1（当前）</source>
+        <translation>%1 (Current)</translation>
+    </message>
+    <message>
+        <source>配置文件:</source>
+        <translation>Settings file:</translation>
+    </message>
+    <message>
+        <source>数据库文件:</source>
+        <translation>Database file:</translation>
+    </message>
+    <message>
+        <source>移除此配置的登记？配置文件和数据库将保留。</source>
+        <translation>Remove this profile from the list? Its settings file and database will be kept.</translation>
+    </message>
+    <message>
+        <source>配置文件或数据库文件不存在，请先修正路径。</source>
+        <translation>The settings file or database is missing. Update the paths first.</translation>
+    </message>
+    <message>
+        <source>尚未登记配置。</source>
+        <translation>No profiles have been added.</translation>
+    </message>
+    <message>
+        <source>配置名称</source>
+        <translation>Profile name</translation>
+    </message>
+    <message>
+        <source>例如：江苏电信</source>
+        <translation>For example: Jiangsu Telecom</translation>
+    </message>
+    <message>
+        <source>选择或创建配置文件(.ini)</source>
+        <translation>Choose or create a settings file (.ini)</translation>
+    </message>
+    <message>
+        <source>选择</source>
+        <translation>Choose</translation>
+    </message>
+    <message>
+        <source>新建</source>
+        <translation>New</translation>
+    </message>
+    <message>
+        <source>选择或创建数据库文件(.db)</source>
+        <translation>Choose or create a database file (.db)</translation>
+    </message>
+    <message>
+        <source>不同配置的配置文件须放在不同文件夹，并各自使用独立的数据库。</source>
+        <translation>Keep profile settings files in separate folders and use a different database for each profile.</translation>
+    </message>
+    <message>
+        <source>添加配置</source>
+        <translation>Add Profile</translation>
+    </message>
+    <message>
+        <source>编辑</source>
+        <translation>Edit</translation>
+    </message>
+    <message>
+        <source>移除</source>
+        <translation>Remove</translation>
+    </message>
+    <message>
+        <source>启用并重启</source>
+        <translation>Activate and Restart</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>确认移除</source>
+        <translation>Confirm Removal</translation>
+    </message>
+    <message>
+        <source>保存并重启</source>
+        <translation>Save and Restart</translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <source>选择配置文件</source>
+        <translation>Choose Settings File</translation>
+    </message>
+    <message>
+        <source>INI文件(*.ini)</source>
+        <translation>INI Files (*.ini)</translation>
+    </message>
+    <message>
+        <source>创建配置文件</source>
+        <translation>Create Settings File</translation>
+    </message>
+    <message>
+        <source>选择数据库文件</source>
+        <translation>Choose Database File</translation>
+    </message>
+    <message>
+        <source>SQLite数据库(*.db)</source>
+        <translation>SQLite Databases (*.db)</translation>
+    </message>
+    <message>
+        <source>创建数据库文件</source>
+        <translation>Create Database File</translation>
     </message>
 </context>
 </TS>

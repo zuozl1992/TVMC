@@ -202,6 +202,7 @@ bool GuideManager::loadCache()
     m_channelIdMap = *channelIds;
     m_loaded = !m_channelIdMap.isEmpty();
     qInfo() << "Guide parsed:" << m_channelIdMap.size() << "channels loaded";
+    emit guideChanged();
     return true;
 }
 

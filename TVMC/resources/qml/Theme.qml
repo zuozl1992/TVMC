@@ -15,5 +15,6 @@ QtObject {
     readonly property int fontSizeSmall: 12
     readonly property int fontSizeMedium: 14
     readonly property int fontSizeLarge: 16
+    readonly property int actionHeight: 36
     readonly property int radius: 4
 }

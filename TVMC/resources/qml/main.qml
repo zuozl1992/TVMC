@@ -34,21 +34,11 @@ ApplicationWindow {
         }
     }
 
-    //重新配置对话框
-    Dialog {
+    ToolbarPageDialog {
         id: reconfigDialog
-        title: qsTr("提示")
-        modal: true
-        anchors.centerIn: parent
-        standardButtons: Dialog.Ok | Dialog.Cancel
-
-        Label {
-            text: qsTr("确定要重新配置路径吗？需要重启应用。")
-        }
-
-        onAccepted: {
-            backend.prepareReconfigure()
-            Qt.quit()
+        title: qsTr("配置管理")
+        ProfileManager {
+            Layout.fillWidth: true
         }
     }
 
@@ -59,9 +49,12 @@ ApplicationWindow {
         modal: true
         anchors.centerIn: parent
         standardButtons: Dialog.Ok | Dialog.Cancel
+        footer: ToolbarDialogButtons {}
 
-        Label {
-            text: qsTr("确定恢复出厂设置？这将删除所有数据并重置配置！")
+        width: Math.min(480, root.width - 32)
+        contentItem: Label {
+            wrapMode: Text.Wrap
+            text: qsTr("确定修复当前配置？这将清空当前数据库并重置当前设置，其他配置不受影响。")
         }
 
         onAccepted: {
@@ -79,6 +72,7 @@ ApplicationWindow {
         modal: true
         anchors.centerIn: parent
         standardButtons: Dialog.Ok
+        footer: ToolbarDialogButtons {}
 
         Label {
             text: qsTr("修复成功，程序即将退出请重新运行。")
@@ -104,30 +98,19 @@ ApplicationWindow {
     }
 
     //信息对话框
-    InfoDialog { id: infoDialog }
+    InfoDialog {
+        id: infoDialog
+    }
 
-    Dialog {
+    ToolbarPageDialog {
         id: aboutDialog
         objectName: "aboutDialog"
         readonly property bool checkingForUpdates: updateService.busy && !updateService.downloading
-        title: ""
-        modal: true
-        x: (parent.width - width) / 2
-        y: (parent.height - height) / 2
-        standardButtons: Dialog.Ok
-        width: 650
-        height: 550
-        font.pixelSize: 11
+        title: qsTr("TVMC 频道管理工具")
 
-        contentItem: ColumnLayout {
+        ColumnLayout {
+            Layout.fillWidth: true
             spacing: 12
-
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("TVMC 频道管理工具")
-                font.pixelSize: 20
-                font.bold: true
-            }
 
             GridLayout {
                 Layout.fillWidth: true
@@ -181,28 +164,29 @@ ApplicationWindow {
                         font.pixelSize: 12
                     }
 
-                    IptvSmallButton {
+                    ToolbarPageButton {
                         objectName: "checkUpdateButton"
                         text: aboutDialog.checkingForUpdates ? updateService.statusText : qsTr("检查更新")
                         enabled: !updateService.busy
                         onClicked: updateService.checkForUpdates()
                     }
 
-                    IptvSmallButton {
+                    ToolbarPageButton {
                         objectName: "downloadUpdateButton"
                         text: qsTr("下载更新")
+                        highlighted: true
                         visible: updateService.available && !updateService.busy && updateService.downloadedFile.length === 0
                         onClicked: updateService.downloadUpdate()
                     }
 
-                    IptvSmallButton {
+                    ToolbarPageButton {
                         objectName: "cancelUpdateButton"
                         text: qsTr("取消")
                         visible: updateService.busy
                         onClicked: updateService.cancel()
                     }
 
-                    IptvSmallButton {
+                    ToolbarPageButton {
                         text: qsTr("打开下载目录")
                         visible: updateService.downloadedFile.length > 0
                         onClicked: updateService.openDownloadFolder()
@@ -217,8 +201,10 @@ ApplicationWindow {
 
                 Label { text: qsTr("项目地址"); font.pixelSize: 12 }
                 Text {
+                    Layout.fillWidth: true
                     text: "<a href=\"https://github.com/zuozl1992/TVMC\">https://github.com/zuozl1992/TVMC</a>"
                     textFormat: Text.RichText
+                    wrapMode: Text.WrapAnywhere
                     font.pixelSize: 12
                     onLinkActivated: function(link) { Qt.openUrlExternally(link) }
                 }
@@ -254,37 +240,15 @@ ApplicationWindow {
                 font.pixelSize: 12
             }
 
-            TextArea {
-                Layout.fillWidth: true
+            ToolbarPageText {
                 visible: updateService.downloadedFile.length > 0
                 text: qsTr("下载文件：%1").arg(updateService.downloadedFile)
-                textFormat: TextEdit.PlainText
-                readOnly: true
-                selectByMouse: true
                 wrapMode: TextEdit.WrapAnywhere
-                font.pixelSize: 12
             }
 
-            ScrollView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
+            ToolbarPageText {
                 visible: updateService.releaseNotes.length > 0
-                contentWidth: availableWidth
-                clip: true
-
-                TextArea {
-                    text: updateService.releaseNotes
-                    textFormat: TextEdit.PlainText
-                    readOnly: true
-                    selectByMouse: true
-                    wrapMode: TextEdit.Wrap
-                    font.pixelSize: 12
-                }
-            }
-
-            Item {
-                Layout.fillHeight: true
-                visible: updateService.releaseNotes.length === 0
+                text: updateService.releaseNotes
             }
         }
     }
@@ -557,6 +521,19 @@ ApplicationWindow {
                     { text: "English", value: "en_US" }
                 ]
                 textRole: "text"
+                delegate: MenuItem {
+                    required property int index
+                    required property var model
+                    width: ListView.view.width
+                    implicitHeight: Theme.actionHeight
+                    topPadding: 0
+                    bottomPadding: 0
+                    text: model[languageCombo.textRole]
+                    highlighted: languageCombo.highlightedIndex === index
+                    hoverEnabled: languageCombo.hoverEnabled
+                    Material.foreground: languageCombo.currentIndex === index
+                                         ? languageCombo.Material.accent : undefined
+                }
                 currentIndex: languageManager.currentLanguage === "zh_CN" ? 0 : 1
                 onActivated: function(index) {
                     languageManager.switchLanguage(model[index].value)

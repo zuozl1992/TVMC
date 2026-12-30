@@ -62,12 +62,14 @@ class ManagerBackend : public QObject
     Q_PROPERTY(QString catchupPathFrom READ catchupPathFrom NOTIFY configChanged)
     Q_PROPERTY(QString catchupPathTo READ catchupPathTo NOTIFY configChanged)
     Q_PROPERTY(bool epgDownloading READ epgDownloading NOTIFY epgDownloadingChanged)
+    Q_PROPERTY(QStringList epgChannelNames READ epgChannelNames NOTIFY epgChannelNamesChanged)
     Q_PROPERTY(QString groupAddress READ groupAddress WRITE setGroupAddress NOTIFY configChanged)
     Q_PROPERTY(QString groupPort READ groupPort WRITE setGroupPort NOTIFY configChanged)
     Q_PROPERTY(bool addTestEnabled READ addTestEnabled WRITE setAddTestEnabled NOTIFY configChanged)
     Q_PROPERTY(bool mergeChannels READ mergeChannels WRITE setMergeChannels NOTIFY configChanged)
     Q_PROPERTY(bool addLogoEnabled READ addLogoEnabled WRITE setAddLogoEnabled NOTIFY configChanged)
     Q_PROPERTY(bool addHdSuffix READ addHdSuffix WRITE setAddHdSuffix NOTIFY configChanged)
+    Q_PROPERTY(bool autoMatchCatchup READ autoMatchCatchup WRITE setAutoMatchCatchup NOTIFY configChanged)
     Q_PROPERTY(QStringList exportQualities READ exportQualities WRITE setExportQualities NOTIFY configChanged)
     Q_PROPERTY(QString fccUrl READ fccUrl WRITE setFccUrl NOTIFY configChanged)
     Q_PROPERTY(bool fccEnabled READ fccEnabled WRITE setFccEnabled NOTIFY configChanged)
@@ -142,6 +144,8 @@ public:
     void setAddLogoEnabled(bool enabled);
     bool addHdSuffix() const;
     void setAddHdSuffix(bool enabled);
+    bool autoMatchCatchup() const;
+    void setAutoMatchCatchup(bool enabled);
     QStringList exportQualities() const;
     void setExportQualities(const QStringList &qualities);
     QString fccUrl() const;
@@ -217,6 +221,7 @@ public:
     Q_INVOKABLE void removeCheck();
 
     //频道编辑
+    QStringList epgChannelNames() const;
     Q_INVOKABLE QString matchAllChannelsToEpg();
     Q_INVOKABLE bool updateChannel(int id, const QString &field, const QString &value);
 
@@ -238,7 +243,6 @@ public:
 
     //重置
     Q_INVOKABLE void resetConfig();
-    Q_INVOKABLE void prepareReconfigure();
     Q_INVOKABLE void resetDatabase();
 
     //刷新
@@ -253,7 +257,6 @@ public:
     Q_INVOKABLE void initialize(const QString &configPath, const QString &dbPath);
     void setFrameImageProvider(FrameImageProvider *provider);
     void setLogoImageProvider(LogoImageProvider *provider);
-    void setBootstrapPath(const QString &path);
 
 signals:
     void checkIndexChanged();
@@ -287,9 +290,9 @@ signals:
     void configChanged();
     void epgUrlChanged();
     void epgDownloadingChanged();
+    void epgChannelNamesChanged();
     void epgUpdateFinished(const QString &error);
     void importFilePathChanged();
-    void requestReconfigure();
     void streamCheckFailed(const QString &error);
 
 private slots:
@@ -323,6 +326,7 @@ private:
     Iptv::Logic::ChannelService *m_channelService = nullptr;
     Iptv::Logic::CheckService *m_checkService = nullptr;
     Iptv::Logic::GuideManager *m_guideManager = nullptr;
+    QString m_startupEpgUrl;
     bool m_epgDownloading = false;
     bool m_epgManualDownload = false;
 
@@ -371,7 +375,6 @@ private:
     //导出状态
     int m_exportProgress = 0;
     bool m_exporting = false;
-    QString m_bootstrapPath;
     QString m_importFilePath;
 };
 

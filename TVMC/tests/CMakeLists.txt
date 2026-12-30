@@ -26,7 +26,7 @@ add_executable(test_logging test_logging.cpp)
 target_link_libraries(test_logging PRIVATE Qt::Test Qt::CorePrivate iptv_core)
 add_test(NAME logging COMMAND test_logging)
 
-add_executable(test_file_dialogs test_file_dialogs.cpp)
+add_executable(test_file_dialogs test_file_dialogs.cpp ../resources/dbrec.qrc)
 target_link_libraries(test_file_dialogs PRIVATE Qt::Test iptv_ui)
 add_dependencies(test_file_dialogs TVMC_lrelease)
 target_compile_definitions(test_file_dialogs PRIVATE

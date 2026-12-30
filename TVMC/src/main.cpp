@@ -1,4 +1,3 @@
-#include "core/config/bootstrap.h"
 #include "core/config/appconfig.h"
 #include "core/logging/logmanager.h"
 #include "ui/manager_backend.h"
@@ -16,8 +15,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QTranslator>
-#include <QLocale>
-#include <QStandardPaths>
+#include <QProcess>
 #include <QDebug>
 #include <QTimer>
 
@@ -25,31 +23,13 @@ extern "C" {
 #include <libavutil/avutil.h>
 }
 
-int main(int argc, char *argv[])
+static int runApplication(QGuiApplication &app, Iptv::Ui::FilePaths &filePaths,
+                          Iptv::Ui::SetupHelper &setupHelper)
 {
-    QGuiApplication app(argc, argv);
-    Iptv::Ui::FilePaths filePaths;
-
-    app.setApplicationName("TVMC");
-    app.setApplicationVersion(QStringLiteral(TVMC_VERSION));
-    app.setOrganizationName("TVMC");
-
-    //设置Material样式
-    QQuickStyle::setStyle("Material");
-    Iptv::Ui::registerPlaybackItem();
-
-    //初始化日志系统
-    Iptv::Core::LogManager::init();
-    qInfo() << "Application starting...";
-
-    //加载引导配置
-    Iptv::Core::Bootstrap bootstrap;
-    QString configPath;
-    QString dbPath;
-
-    if (bootstrap.load()) {
-        configPath = bootstrap.configPath();
-        dbPath = bootstrap.dbPath();
+    if (!setupHelper.runningId().isEmpty()) {
+        const auto &profile = *setupHelper.bootstrap().currentProfile();
+        const auto configPath = profile.configPath;
+        const auto dbPath = profile.dbPath;
         qInfo() << "Bootstrap loaded: config=" << configPath << " db=" << dbPath;
 
         //初始化配置管理器
@@ -72,7 +52,6 @@ int main(int argc, char *argv[])
         Iptv::Ui::ManagerBackend backend;
         backend.setFrameImageProvider(frameProvider);
         backend.setLogoImageProvider(logoProvider);
-        backend.setBootstrapPath(bootstrap.bootstrapPath());
 
         //创建Scanner后端
         Iptv::Ui::ScannerBackend scannerBackend;
@@ -91,6 +70,7 @@ int main(int argc, char *argv[])
         engine.addImageProvider("logo", logoProvider);
 
         //注册后端到QML上下文
+        engine.rootContext()->setContextProperty("setupHelper", &setupHelper);
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("filePaths", &filePaths);
         engine.rootContext()->setContextProperty("scannerBackend", &scannerBackend);
@@ -117,9 +97,6 @@ int main(int argc, char *argv[])
         //无有效引导配置，显示配置页面
         qInfo() << "No valid bootstrap found, showing setup dialog";
 
-        //创建配置助手
-        Iptv::Ui::SetupHelper setupHelper(bootstrap.bootstrapPath());
-
         //创建QML引擎
         QQmlApplicationEngine engine;
 
@@ -142,4 +119,34 @@ int main(int argc, char *argv[])
         qInfo() << "Setup dialog shown.";
         return app.exec();
     }
+}
+
+int main(int argc, char *argv[])
+{
+    QGuiApplication app(argc, argv);
+    app.setApplicationName("TVMC");
+    app.setApplicationVersion(QStringLiteral(TVMC_VERSION));
+    app.setOrganizationName("TVMC");
+
+    QQuickStyle::setStyle("Material");
+    Iptv::Ui::registerPlaybackItem();
+    Iptv::Core::LogManager::init();
+    qInfo() << "Application starting...";
+
+    Iptv::Ui::FilePaths filePaths;
+    Iptv::Ui::SetupHelper setupHelper;
+    bool restartRequested = false;
+    QObject::connect(&setupHelper, &Iptv::Ui::SetupHelper::restartRequested, &app, [&] {
+        restartRequested = true;
+        app.quit();
+    }, Qt::QueuedConnection);
+
+    const int result = runApplication(app, filePaths, setupHelper);
+    // The engine and backends have been destroyed, so the old database is closed.
+    if (restartRequested
+        && !QProcess::startDetached(app.applicationFilePath(), app.arguments().mid(1))) {
+        qCritical() << "Could not restart TVMC. Open the application again to use the saved profile.";
+        return 1;
+    }
+    return result;
 }

@@ -5,29 +5,100 @@
 #include <QJsonObject>
 #include <QDir>
 #include <QDebug>
+#include <QHash>
 #include <QStringList>
+
+#include <map>
+#include <optional>
+#include <tuple>
 
 namespace Iptv::Export {
 
 namespace {
-void writeCatchupAttributes(QTextStream &stream, QJsonObject source, const QString &liveUrl,
-                            const ExportOptions &opts)
+struct CatchupUrl {
+    QString base;
+    QString fullTemplate;
+};
+
+CatchupUrl buildCatchupUrl(QJsonObject source, const ExportOptions &opts)
 {
     const auto &rule = opts.catchup;
     if (!source.value("catchup_enabled").toBool() || !rule.isValid())
-        return;
+        return {};
 
     const QString rewritten = rule.rewriteSourceUrl(source.value("source_url").toString());
     if (rewritten.isEmpty())
-        return;
+        return {};
     source["source_url"] = rewritten;
     const QString base = playlistSourceUrl(source, opts, false);
-    const QString fullTemplate = Core::CatchupTemplate::appendQuery(base, rule.query);
+    return {base, Core::CatchupTemplate::appendQuery(base, rule.query)};
+}
+
+using CatchupKey = std::tuple<int, int, int>;
+
+std::optional<CatchupKey> catchupKey(const QJsonObject &source)
+{
+    const int tvId = source.value("tv_id").toInt(-1);
+    const int width = source.value("width").toInt();
+    const int height = source.value("height").toInt();
+    if (tvId < 0 || width <= 0 || height <= 0)
+        return std::nullopt;
+    return CatchupKey{tvId, width, height};
+}
+
+struct CatchupCandidates {
+    QString first;
+    QHash<int, QString> byHlg;
+};
+
+using CatchupIndex = std::map<CatchupKey, CatchupCandidates>;
+
+CatchupIndex buildCatchupIndex(const QJsonArray &sources, const ExportOptions &opts)
+{
+    CatchupIndex index;
+    if (!opts.autoMatchCatchup || !opts.catchup.isValid())
+        return index;
+
+    // Sources are already filtered and sorted. Index them before merging channels.
+    for (const auto &value : sources) {
+        const auto source = value.toObject();
+        if (!source.value("catchup_enabled").toBool()) continue;
+        const auto key = catchupKey(source);
+        if (!key) continue;
+        const QString url = buildCatchupUrl(source, opts).fullTemplate;
+        if (url.isEmpty()) continue;
+
+        auto &candidates = index[*key];
+        if (candidates.first.isEmpty())
+            candidates.first = url;
+        const int hlg = source.value("hlg").toInt(-1);
+        if (!candidates.byHlg.contains(hlg))
+            candidates.byHlg.insert(hlg, url);
+    }
+    return index;
+}
+
+void writeCatchupAttributes(QTextStream &stream, const QJsonObject &source, const QString &liveUrl,
+                            const ExportOptions &opts, const CatchupIndex &index)
+{
+    if (!source.value("catchup_enabled").toBool()) {
+        if (index.empty()) return;
+        const auto key = catchupKey(source);
+        if (!key) return;
+        const auto match = index.find(*key);
+        if (match == index.end()) return;
+        const auto &candidates = match->second;
+        const QString url = candidates.byHlg.value(source.value("hlg").toInt(-1), candidates.first);
+        stream << " catchup=\"default\" catchup-source=\"" << url << '"';
+        return;
+    }
+
+    const auto [base, fullTemplate] = buildCatchupUrl(source, opts);
     if (fullTemplate.isEmpty())
         return;
 
-    if (base == liveUrl && fullTemplate == liveUrl + rule.query)
-        stream << " catchup=\"append\" catchup-source=\"" << rule.query << '"';
+    if (base == liveUrl && fullTemplate == liveUrl + opts.catchup.query)
+        stream << " catchup=\"append\" catchup-source=\"" << opts.catchup.query << '"';
     else
         stream << " catchup=\"default\" catchup-source=\"" << fullTemplate << '"';
 }
@@ -45,6 +116,7 @@ bool M3uExporter::exportToFile(const QString &path, const QJsonArray &channelLis
     QTextStream stream(&file);
     //写入M3U文件头
     stream << "#EXTM3U\n";
+    const auto catchupIndex = buildCatchupIndex(channelList, opts);
     
     QStringList processedNames;
     
@@ -87,7 +159,7 @@ bool M3uExporter::exportToFile(const QString &path, const QJsonArray &channelLis
         
         //写入EXTINF标签
         stream << "#EXTINF:-1 tvg-id=\"" << channelId << "\" tvg-name=\"" << name << "\"";
-        writeCatchupAttributes(stream, ch, url, opts);
+        writeCatchupAttributes(stream, ch, url, opts, catchupIndex);
         
         //可选添加台标URL
         if (opts.addLogo && !logoName.isEmpty() && !opts.logoBaseUrl.isEmpty()) {
@@ -106,6 +178,7 @@ bool M3uExporter::exportToFile(const QString &path, const QJsonArray &channelLis
 bool M3uExporter::exportToDirectory(const QString &dirPath, const QJsonArray &channelList,
                                     const ExportOptions &opts)
 {
+    const auto catchupIndex = buildCatchupIndex(channelList, opts);
     QDir dir(dirPath);
     if (!dir.exists()) {
         dir.mkpath(".");
@@ -161,7 +234,7 @@ bool M3uExporter::exportToDirectory(const QString &dirPath, const QJsonArray &ch
             const QString url = playlistSourceUrl(ch, opts);
             
             stream << "#EXTINF:-1 tvg-id=\"" << chId << "\" tvg-name=\"" << chName << "\"";
-            writeCatchupAttributes(stream, ch, url, opts);
+            writeCatchupAttributes(stream, ch, url, opts, catchupIndex);
             
             if (opts.addLogo && !logoName.isEmpty() && !opts.logoBaseUrl.isEmpty()) {
                 QString logoUrl = opts.logoBaseUrl.endsWith("/") ? opts.logoBaseUrl + logoName : opts.logoBaseUrl + "/" + logoName;

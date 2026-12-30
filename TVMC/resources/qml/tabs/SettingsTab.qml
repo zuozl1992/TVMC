@@ -306,26 +306,50 @@ Item {
                         }
 
                         // 导出选项和按钮。
-                        RowLayout {
+                        GridLayout {
+                            id: exportActions
                             Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignVCenter
-                            spacing: 6
+                            columns: width >= exportOptions.implicitWidth + exportButtons.implicitWidth + columnSpacing ? 2 : 1
+                            columnSpacing: 6
+                            rowSpacing: 4
 
-                            CheckBox { id: cbRemoveRepeat; text: qsTr("合并相同频道"); font.pixelSize: 11; implicitHeight: 22; onCheckedChanged: backend.mergeChannels = checked }
-                            CheckBox { id: cbOutAddLogo; text: qsTr("导出Logo"); font.pixelSize: 11; implicitHeight: 22; onCheckedChanged: backend.addLogoEnabled = checked }
-                            CheckBox {
-                                id: cbOutAddHD
-                                text: qsTr("导出清晰度")
-                                font.pixelSize: 11
-                                implicitHeight: 22
-                                onCheckedChanged: backend.addHdSuffix = checked
+                            RowLayout {
+                                id: exportOptions
+                                Layout.alignment: Qt.AlignLeft
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                CheckBox { id: cbRemoveRepeat; text: qsTr("合并相同频道"); font.pixelSize: 11; implicitHeight: 22; onCheckedChanged: backend.mergeChannels = checked }
+                                CheckBox { id: cbOutAddLogo; text: qsTr("导出Logo"); font.pixelSize: 11; implicitHeight: 22; onCheckedChanged: backend.addLogoEnabled = checked }
+                                CheckBox {
+                                    id: cbOutAddHD
+                                    text: qsTr("导出清晰度")
+                                    font.pixelSize: 11
+                                    implicitHeight: 22
+                                    onCheckedChanged: backend.addHdSuffix = checked
+                                }
+                                CheckBox {
+                                    objectName: "autoMatchCatchupCheckBox"
+                                    text: qsTr("自动匹配回看")
+                                    font.pixelSize: 11
+                                    implicitHeight: 22
+                                    checked: backend.autoMatchCatchup
+                                    onToggled: backend.autoMatchCatchup = checked
+                                }
+                                Item { Layout.fillWidth: true }
                             }
-                            Item { Layout.fillWidth: true }
-                            IptvSmallButton { text: qsTr("导出M3U"); enabled: backend.exportQualities.length > 0; onClicked: saveM3uDialog.open() }
-                            IptvSmallButton { text: qsTr("导出TXT"); enabled: backend.exportQualities.length > 0; onClicked: saveTxtDialog.open() }
-                            IptvSmallButton { text: qsTr("导出XLS"); onClicked: saveXlsDialog.open() }
-                            IptvSmallButton { text: qsTr("导出CSV"); onClicked: saveCsvDialog.open() }
-                            IptvSmallButton { id: btnExportLogs; text: qsTr("导出日志"); onClicked: exportLogsDialog.open() }
+
+                            RowLayout {
+                                id: exportButtons
+                                Layout.alignment: Qt.AlignRight
+                                spacing: 6
+
+                                IptvSmallButton { text: qsTr("导出M3U"); enabled: backend.exportQualities.length > 0; onClicked: saveM3uDialog.open() }
+                                IptvSmallButton { text: qsTr("导出TXT"); enabled: backend.exportQualities.length > 0; onClicked: saveTxtDialog.open() }
+                                IptvSmallButton { text: qsTr("导出XLS"); onClicked: saveXlsDialog.open() }
+                                IptvSmallButton { text: qsTr("导出CSV"); onClicked: saveCsvDialog.open() }
+                                IptvSmallButton { id: btnExportLogs; text: qsTr("导出日志"); onClicked: exportLogsDialog.open() }
+                            }
                         }
                     }
                 }

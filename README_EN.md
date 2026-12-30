@@ -20,6 +20,8 @@ On first launch, choose where to store the configuration and database files. Imp
 
 The interface is available in Chinese and English.
 
+Use **Reconfigure** at the bottom to add or switch profiles. Keep each settings file in a separate folder and use a separate database for each profile. TVMC restarts when you switch and automatically registers legacy paths as the default profile.
+
 <details>
 <summary>Show import format examples</summary>
 
@@ -107,6 +109,7 @@ The C++ and QML code lives in `TVMC/src/` and `TVMC/resources/qml/`, respectivel
 
 ## Recent changes
 
+- **2.5.2**: Switch between profiles with separate settings, channel databases, and EPG caches. Channel Edit now shows source counts and checks for duplicate IDs and unmatched EPG names. The three bottom toolbar dialogs share the same style. M3U export can borrow catch-up URLs from sources with the same channel and resolution. Catch-up templates support APTV’s `:utc` suffix to correct time offsets on sources such as Jiangsu Telecom’s CCTV1.
 - **2.5.1**: Added per-source FCC, channel search, and source filters; updated export fields and playlist sorting.
 - **2.5.0**: Added a playback tab using FFmpeg and direct playback from the source browser.
 - **2.4.1**: Added catch-up templates and test playback, and moved updates to **About**.

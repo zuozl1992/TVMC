@@ -86,6 +86,9 @@ public:
     bool addHdSuffix() const;
     void setAddHdSuffix(bool enabled);
 
+    bool autoMatchCatchup() const;
+    void setAutoMatchCatchup(bool enabled);
+
     QStringList exportQualities() const;
     void setExportQualities(const QStringList &qualities);
 

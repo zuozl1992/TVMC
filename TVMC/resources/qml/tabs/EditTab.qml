@@ -9,11 +9,44 @@ Item {
     property var channelData: []
     property string searchText: ""
     readonly property var filteredChannels: filterChannels(channelData, searchText)
+    readonly property var channelIdCounts: countChannelIds(channelData)
+    readonly property var epgNames: new Set(backend.epgChannelNames)
+    readonly property color warningColor: "#c62828"
     property int selectedRow: -1
     property int currentPage: 0
     property int pageSize: 50
     property int totalRecords: filteredChannels.length
     property int totalPages: Math.ceil(totalRecords / pageSize)
+
+    component EditCheckSwitch: Switch {
+        id: control
+        required property Button referenceButton
+        implicitHeight: referenceButton.implicitHeight
+        font.pixelSize: 12
+        topPadding: 0
+        bottomPadding: 0
+        spacing: 4
+        ToolTip.visible: hovered && !checked
+        ToolTip.delay: 450
+
+        // Match the painted button height, excluding the Material insets.
+        Binding {
+            target: control.indicator
+            property: "scale"
+            value: Math.min(1, control.referenceButton.background.height / control.indicator.height)
+            when: control.indicator !== null && control.indicator.height > 0
+        }
+    }
+
+    ToolTip {
+        id: checkSummary
+        parent: editTab
+        x: parent.width - width - 8
+        y: editToolbar.y + editToolbar.height + 4
+        modal: false
+        focus: false
+        font.pixelSize: 12
+    }
 
     Dialog {
         id: matchDialog
@@ -64,7 +97,7 @@ Item {
     //获取列标题（支持翻译）
     function getColumnTitle(col) {
         var titles = [
-            qsTr("频道ID"), qsTr("频道"), qsTr("分组"),
+            qsTr("频道ID"), qsTr("源数量"), qsTr("频道"), qsTr("分组"),
             qsTr("LOGO"), qsTr("描述")
         ]
         return titles[col] || ""
@@ -72,7 +105,7 @@ Item {
 
     //获取列宽比例
     function getColumnRatio(col) {
-        var ratios = [0.12, 0.18, 0.12, 0.18, 0.40]
+        var ratios = [0.08, 0.08, 0.18, 0.12, 0.16, 0.38]
         return ratios[col] || 0.1
     }
 
@@ -91,13 +124,17 @@ Item {
 
     function sortData(rows) {
         channelData = rows.slice().sort(function(a, b) {
+            if (sortColumn === 1) {
+                var diff = a.sourceCount - b.sourceCount
+                return sortAscending ? diff : -diff
+            }
             var va, vb
             switch(sortColumn) {
             case 0: va = a.channelId || ""; vb = b.channelId || ""; break;
-            case 1: va = a.name || ""; vb = b.name || ""; break;
-            case 2: va = a.group || ""; vb = b.group || ""; break;
-            case 3: va = a.logoName || ""; vb = b.logoName || ""; break;
-            case 4: va = a.describe || ""; vb = b.describe || ""; break;
+            case 2: va = a.name || ""; vb = b.name || ""; break;
+            case 3: va = a.group || ""; vb = b.group || ""; break;
+            case 4: va = a.logoName || ""; vb = b.logoName || ""; break;
+            case 5: va = a.describe || ""; vb = b.describe || ""; break;
             default: va = a.channelId || ""; vb = b.channelId || "";
             }
             //尝试数字排序
@@ -117,6 +154,39 @@ Item {
                 return (value || "").toLowerCase().includes(keyword)
             })
         })
+    }
+
+    function countChannelIds(rows) {
+        var counts = Object.create(null)
+        for (var row of rows) {
+            var id = (row.channelId || "").trim()
+            if (id && id !== "0")
+                counts[id] = (counts[id] || 0) + 1
+        }
+        return counts
+    }
+
+    function duplicateIdSummary() {
+        var duplicateIds = 0
+        var affectedChannels = 0
+        for (var id in channelIdCounts) {
+            if (channelIdCounts[id] > 1) {
+                ++duplicateIds
+                affectedChannels += channelIdCounts[id]
+            }
+        }
+        return qsTr("重复 ID：%1 组，涉及 %2 个频道。").arg(duplicateIds).arg(affectedChannels)
+    }
+
+    function epgNameUnmatched(name) {
+        return epgNames.size > 0 && !epgNames.has((name || "").trim())
+    }
+
+    function epgNameSummary() {
+        if (epgNames.size === 0)
+            return qsTr("EPG 尚未加载，请检查 EPG 配置或等待下载完成。")
+        var unmatched = channelData.filter(row => epgNameUnmatched(row.name)).length
+        return qsTr("EPG 名称未匹配：%1 个频道。").arg(unmatched)
     }
 
     function applySearch() {
@@ -184,6 +254,7 @@ Item {
 
         //工具栏
         RowLayout {
+            id: editToolbar
             Layout.fillWidth: true
             Layout.preferredHeight: 36
 
@@ -193,6 +264,30 @@ Item {
                 font.pixelSize: 12
             }
             Item { Layout.fillWidth: true }
+
+            EditCheckSwitch {
+                id: duplicateIdSwitch
+                referenceButton: nextPageButton
+                text: qsTr("检查重复ID")
+                ToolTip.text: qsTr("将所有重复的频道 ID 标红，包括其他页上的记录。")
+                onToggled: {
+                    if (checked)
+                        checkSummary.show(editTab.duplicateIdSummary(), 4500)
+                }
+            }
+
+            EditCheckSwitch {
+                id: epgNameSwitch
+                referenceButton: nextPageButton
+                text: qsTr("检查EPG名称")
+                ToolTip.text: epgNames.size > 0
+                              ? qsTr("将无法在 EPG 中匹配的频道名称标红。")
+                              : qsTr("EPG 尚未加载，请检查 EPG 配置或等待下载完成。")
+                onToggled: {
+                    if (checked)
+                        checkSummary.show(editTab.epgNameSummary(), 4500)
+                }
+            }
 
             //分页控件
             RowLayout {
@@ -210,6 +305,7 @@ Item {
                 }
 
                 IptvButton {
+                    id: nextPageButton
                     text: qsTr("下一页")
                     enabled: currentPage < totalPages - 1
                     onClicked: currentPage++
@@ -252,7 +348,7 @@ Item {
                         spacing: 0
 
                         Repeater {
-                            model: 5
+                            model: 6
 
                             Rectangle {
                                 width: parent.width * getColumnRatio(index)
@@ -315,18 +411,32 @@ Item {
 
                             //频道ID（可编辑）
                             TextField {
+                                objectName: "channelIdField"
                                 width: parent.width * getColumnRatio(0); height: parent.height
                                 verticalAlignment: TextInput.AlignVCenter
                                 text: modelData.channelId || ""
+                                color: duplicateIdSwitch.checked && channelIdCounts[(modelData.channelId || "").trim()] > 1
+                                       ? editTab.warningColor : palette.text
                                 font.pixelSize: 11
                                 background: Rectangle { color: "transparent" }
                                 onEditingFinished: text = editTab.saveField(modelData, "channelId", text)
                             }
 
-                            TextField {
+                            Label {
                                 width: parent.width * getColumnRatio(1); height: parent.height
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                text: modelData.sourceCount
+                                font.pixelSize: 11
+                            }
+
+                            TextField {
+                                objectName: "channelNameField"
+                                width: parent.width * getColumnRatio(2); height: parent.height
                                 verticalAlignment: TextInput.AlignVCenter
                                 text: modelData.name || ""
+                                color: epgNameSwitch.checked && editTab.epgNameUnmatched(modelData.name)
+                                       ? editTab.warningColor : palette.text
                                 font.pixelSize: 11
                                 background: Rectangle { color: "transparent" }
                                 onEditingFinished: text = editTab.saveField(modelData, "name", text)
@@ -335,7 +445,7 @@ Item {
                             ComboBox {
                                 id: groupCombo
                                 objectName: "channelGroup_" + modelData.id
-                                width: parent.width * getColumnRatio(2); height: parent.height
+                                width: parent.width * getColumnRatio(3); height: parent.height
                                 model: backend.channelGroupOptions
                                 textRole: "label"
                                 valueRole: "value"
@@ -376,7 +486,7 @@ Item {
                             }
 
                             TextField {
-                                width: parent.width * getColumnRatio(3); height: parent.height
+                                width: parent.width * getColumnRatio(4); height: parent.height
                                 verticalAlignment: TextInput.AlignVCenter
                                 text: modelData.logoName || ""
                                 font.pixelSize: 11
@@ -385,7 +495,7 @@ Item {
                             }
 
                             TextField {
-                                width: parent.width * getColumnRatio(4); height: parent.height
+                                width: parent.width * getColumnRatio(5); height: parent.height
                                 verticalAlignment: TextInput.AlignVCenter
                                 text: modelData.describe || ""
                                 font.pixelSize: 11
