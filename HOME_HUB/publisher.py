@@ -113,12 +113,19 @@ def download_epg(url, destination):
 
 def publish_files(settings, lineup, guide):
     output = settings.output_dir
+
+    def write_release(directory):
+        write_export(directory, lineup, guide, base_url=settings.base_url,
+                     name=settings.name, device_id=settings.device_id)
+        with (directory / 'xmltv.xml').open('rb') as source:
+            with gzip.open(directory / 'xmltv.xml.gz', 'wb', compresslevel=6) as compressed:
+                shutil.copyfileobj(source, compressed)
+
     if settings.publish_directly:
         with TemporaryDirectory(prefix='.home-hub-', dir=output) as temporary:
             stage = Path(temporary)
-            write_export(stage, lineup, guide, base_url=settings.base_url,
-                         name=settings.name, device_id=settings.device_id)
-            for filename in ('xmltv.xml', 'lineup.json', 'lineup_status.json', 'discover.json'):
+            write_release(stage)
+            for filename in ('xmltv.xml', 'xmltv.xml.gz', 'lineup.json', 'lineup_status.json', 'discover.json'):
                 (stage / filename).replace(output / filename)
         return
 
@@ -132,8 +139,7 @@ def publish_files(settings, lineup, guide):
     target = str(version.relative_to(output))
     pending = output / f'.current-{version.name}'
     try:
-        write_export(version, lineup, guide, base_url=settings.base_url,
-                     name=settings.name, device_id=settings.device_id)
+        write_release(version)
         version.chmod(0o755)
         pending.symlink_to(target, target_is_directory=True)
         pending.replace(current)
